@@ -75,7 +75,7 @@ def _pg_dump(out: Path) -> None:
     kv = dict(p.split("=", 1) for p in cfg.split())
     cmd = [str(PG_BIN / "pg_dump.exe"), "-Fc", "-w", "-U", "postgres", "-h", kv.get("host", "localhost"),
            "-p", kv.get("port", "5432"), "-d", kv.get("dbname", "pilot"), "-n", "pilot", "-f", str(out)]
-    subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=1800)
+    subprocess.run(cmd, check=True, capture_output=True, text=True, errors="replace", timeout=1800)
 
 
 def _dataset_params(out: Path) -> None:
@@ -225,7 +225,7 @@ def restore_test(backup_dir: Path) -> dict:
     try:
         subprocess.run([str(PG_BIN / "pg_restore.exe"), "-w", "-U", "postgres", "-h", "localhost",
                         "-d", RESTORE_DB, "--no-owner", str(backup_dir / "files" / "pilot.dump")],
-                       check=True, capture_output=True, text=True, timeout=1800)
+                       check=True, capture_output=True, text=True, errors="replace", timeout=1800)
         result = _compare(backup_dir, manifest, lo, hi)
     finally:
         with _admin_conn() as admin:

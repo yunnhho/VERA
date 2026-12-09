@@ -104,8 +104,9 @@ def http_ok(url: str, timeout: float = 2.0) -> bool:
 
 
 def service_running(name: str) -> bool:
-    out = subprocess.run(["sc", "query", name], capture_output=True, text=True).stdout
-    return "RUNNING" in out
+    # sc 출력은 콘솔 코드페이지(cp949)라 text 디코딩하면 UTF-8 모드에서 실패한다. 바이트로 비교한다.
+    out = subprocess.run(["sc", "query", name], capture_output=True).stdout or b""
+    return b"RUNNING" in out
 
 
 def preflight() -> list[str]:
@@ -209,9 +210,13 @@ class Supervisor:
     def is_ready(self, m: Managed) -> bool:
         if m.spec.health_url:
             return http_ok(m.spec.health_url)
-        with db.tx() as conn:
-            return conn.execute("SELECT 1 FROM process_heartbeat WHERE process_name = %s AND status = 'READY' "
-                                "AND heartbeat_at >= %s", (m.spec.name, m.started_at)).fetchone() is not None
+        try:
+            with db.tx() as conn:
+                return conn.execute("SELECT 1 FROM process_heartbeat WHERE process_name = %s AND status = 'READY' "
+                                    "AND heartbeat_at >= %s", (m.spec.name, m.started_at)).fetchone() is not None
+        except Exception as e:
+            log.warning("READY 조회 실패(DB?): %s", e)
+            return False
 
     def wait_ready(self, m: Managed) -> bool:
         deadline = time.monotonic() + self.cfg["ready_timeout_s"]
@@ -242,9 +247,13 @@ class Supervisor:
             return "프로세스 종료"
         if m.spec.health_url:
             return None if http_ok(m.spec.health_url) else "HTTP health 실패"
-        with db.tx() as conn:
-            r = conn.execute("SELECT status, EXTRACT(EPOCH FROM now() - heartbeat_at)::float AS age "
-                             "FROM process_heartbeat WHERE process_name = %s", (m.spec.name,)).fetchone()
+        try:
+            with db.tx() as conn:
+                r = conn.execute("SELECT status, EXTRACT(EPOCH FROM now() - heartbeat_at)::float AS age "
+                                 "FROM process_heartbeat WHERE process_name = %s", (m.spec.name,)).fetchone()
+        except Exception as e:  # DB 중단 중에는 heartbeat를 판단할 수 없다: 살아 있는 프로세스를 죽이지 않는다
+            log.warning("heartbeat 조회 실패(DB?): %s", e)
+            return None
         if r and r["status"] != "STOPPING" and r["age"] > self.cfg["heartbeat_dead_s"]:
             return f"heartbeat {r['age']:.0f}s 끊김"
         return None
@@ -310,7 +319,10 @@ class Supervisor:
             while not stopping and not stop_path().exists():
                 now = time.monotonic()
                 for m in self.items:
-                    self.check(m, now)
+                    try:
+                        self.check(m, now)
+                    except Exception:   # 감독자는 어떤 예외에도 감시를 멈추지 않는다
+                        log.exception("%s 점검 중 오류", m.spec.name)
                 if not reported and integrity.poll() is not None:
                     log.info("정합성 점검 종료 exit=%s", integrity.returncode)
                     reported = True
@@ -318,6 +330,10 @@ class Supervisor:
             log.info("종료 요청 -> 전체 중지")
             self.stop_all()
             return 0
+        except BaseException:
+            log.exception("감독자 비정상 종료 -> 자식 프로세스 중지")
+            self.stop_all()
+            raise
         finally:
             ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
             state_path().unlink(missing_ok=True)
@@ -335,7 +351,19 @@ def cmd_start(only: list[str] | None) -> int:
         for e in errs:
             log.error(e)
         return 2
+    cleanup_orphans()
     return Supervisor(only).run()
+
+
+def cleanup_orphans() -> None:
+    """이전 감독자가 비정상 종료하며 남긴 자식을 정리한다 (명령줄로 식별; lock 파일은 잠긴 동안 못 읽는다)."""
+    me = os.getpid()
+    for proc in psutil.process_iter(["pid", "cmdline"]):
+        cmd = proc.info["cmdline"] or []
+        spec = next((sp for sp in SPECS if sp.cmd[1:3] == tuple(cmd[1:3])), None)
+        if spec and proc.info["pid"] != me:
+            log.warning("고아 프로세스 정리: %s pid=%s", spec.name, proc.info["pid"])
+            kill_tree(proc.info["pid"])
 
 
 def cmd_stop() -> int:

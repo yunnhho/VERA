@@ -99,12 +99,12 @@ def hb_snapshot() -> dict:
 
 
 def ps(cmd: str, timeout: int = 90) -> str:
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True, text=True, errors="replace", timeout=timeout)
     return (r.stdout + r.stderr).strip()
 
 
 def hard_kill(pid: int) -> None:
-    subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, text=True)
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, text=True, errors="replace")
 
 
 def csv_path() -> Path:
@@ -352,7 +352,8 @@ def sc_db_outage_30s(c: Ctx) -> dict:
     o = {"heartbeats": hb_snapshot(), "supervisor_alive": sv.pid_alive(state().get("supervisor_pid")),
          "published": d["published"], "missing": len(d["missing"]), "conflicts": d["conflicts"],
          "supervisor_events": len(c.evidence["supervisor_events"])}
-    return c.result("DB 복구 후 발행 id 전부 적재(누락 0), P1/센서 READY 복귀", o, sensor_ok(d) and bool(hb))
+    return c.result("DB 복구 후 발행 id 전부 적재(누락 0), P1/센서 READY 복귀, 감독자 생존", o,
+                    sensor_ok(d) and bool(hb) and o["supervisor_alive"])
 
 
 def sc_camera_disconnect(c: Ctx) -> dict:
@@ -458,7 +459,7 @@ def sc_image_tamper(c: Ctx) -> dict:
         f.write(b"TAMPER")
     rc = 1
     for attempt in range(2):                      # 다른 integrity 가 돌고 있으면 한 번 더
-        r = subprocess.run([PY, "-m", "pilot.ops.integrity"], cwd=ROOT, capture_output=True, text=True, timeout=170)
+        r = subprocess.run([PY, "-m", "pilot.ops.integrity"], cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=170)
         (c.dir / f"integrity_{attempt}.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
         rc = r.returncode
         st = {x["inspection_id"]: x["status"] for x in q(
@@ -530,6 +531,7 @@ def run_one(name: str) -> dict:
 
 def start_system(only: str) -> subprocess.Popen:
     OUT.mkdir(parents=True, exist_ok=True)
+    launched = now()   # 이전 실행이 남긴 heartbeat 행으로 READY 오판하지 않도록 기동 이후 것만 인정
     p = subprocess.Popen([PY, "-m", "pilot.ops.supervisor", "start", "--only", only], cwd=ROOT,
                          stdout=open(OUT / "supervisor.out", "ab"), stderr=subprocess.STDOUT)
     names = [sv.ALIASES.get(n, n) for n in only.split(",")]
@@ -537,7 +539,7 @@ def start_system(only: str) -> subprocess.Popen:
     def ready() -> bool:
         if p.poll() is not None:
             raise RuntimeError(f"감독자가 종료됨 (exit {p.returncode})")
-        return all(sv.http_ok(http[n]) if n in http else hb_ready(n) for n in names)
+        return all(sv.http_ok(http[n]) if n in http else hb_ready(n, launched) for n in names)
     if not wait_until(ready, 240, 3):
         stop_system(p)
         raise RuntimeError("시스템이 240s 안에 READY 가 되지 않았다")
