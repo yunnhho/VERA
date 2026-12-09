@@ -12,6 +12,7 @@ import json
 import logging
 import sys
 import time
+from dataclasses import replace
 
 import pandas as pd
 
@@ -65,6 +66,28 @@ def generate_with_control(cfg: GenConfig) -> Generated:
     return generate(GenConfig(cfg.kind, cfg.seed, cfg.dataset_id, cfg.days, cfg.per_day, ctl))
 
 
+MAX_SPLIT_TRIES = 10
+
+
+def generate_balanced(cfg: GenConfig) -> Generated:
+    """Lot 경계 분할의 비율·NG 비율 허용 범위(설계서 4.3-3, v1.4)를 만족할 때까지 생성 파라미터를 조정한다.
+
+    조정은 결정적이다: 시도 k>0은 난수 seed를 seed*1000+k로 바꾼다. dataset.seed는 사용자 seed 그대로이고,
+    실제 생성 seed와 거부된 시도의 위반 내용은 dataset.params.split_adjust에 남는다. 같은 seed면 같은 결과다.
+    """
+    rejected = []
+    for k in range(MAX_SPLIT_TRIES):
+        c = cfg if k == 0 else replace(cfg, seed=cfg.seed * 1000 + k)
+        gen = generate_with_control(c)
+        bad = split_lots(gen.lots).violations
+        if not bad:
+            gen.dataset_params["split_adjust"] = {"attempt": k, "generation_seed": c.seed, "rejected": rejected}
+            return gen
+        log.warning("분할 허용 범위 위반 (seed %s): %s -> 생성 파라미터 조정", c.seed, bad)
+        rejected.append({"generation_seed": c.seed, "violations": bad})
+    raise SystemExit(f"{MAX_SPLIT_TRIES}회 조정해도 분할 허용 범위를 만족하지 못함: {rejected[-1]}")
+
+
 def control_limits_cmd(dataset_id: str) -> None:
     series: dict[tuple[str, str], list[float]] = {}
     with db.tx() as c:
@@ -99,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     cfg = make_config(a.kind, a.seed, a.days, a.per_day, a.dataset_id, control_for(a.kind))
     t0 = time.time()
-    gen = generate_with_control(cfg)
+    gen = generate_balanced(cfg)
     log.info("생성 %.1fs 건수 %s", time.time() - t0, gen.expected_counts)
     full, mh = dataset_hash(gen)
     log.info("dataset hash %s split manifest hash %s", full, mh)
