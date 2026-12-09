@@ -1,0 +1,119 @@
+{
+ "seeds": [
+  {
+   "dataset": "B_s1",
+   "pr_auc": 0.23737260780540154,
+   "base_rate": 0.09220452640402348,
+   "recall": 0.7363636363636363,
+   "precision": 0.17456896551724138,
+   "top3_groups": [
+    "ovn01_maint_h",
+    "ovn02_humidity_mean",
+    "grade"
+   ],
+   "primary_humidity_rank": 2,
+   "other_ranks": {
+    "supplier_grade": 3,
+    "prs01_maint": 5
+   },
+   "pattern_pass": true,
+   "shuffle_mean": 0.10034778209876291,
+   "shuffle_max": 0.1338502779039617,
+   "shuffle_pass": true,
+   "batch_sec": 430
+  },
+  {
+   "dataset": "B_s2_adj",
+   "pr_auc": 0.2128633662031322,
+   "base_rate": 0.10942760942760943,
+   "recall": 0.8692307692307693,
+   "precision": 0.15416098226466576,
+   "top3_groups": [
+    "grade",
+    "prs01_maint_h",
+    "ovn02_humidity_mean"
+   ],
+   "primary_humidity_rank": 3,
+   "other_ranks": {
+    "supplier_grade": 1,
+    "prs01_maint": 2
+   },
+   "pattern_pass": true,
+   "shuffle_mean": 0.11593597005248905,
+   "shuffle_max": 0.1444418823382978,
+   "shuffle_pass": true,
+   "batch_sec": 497
+  },
+  {
+   "dataset": "B_s3",
+   "pr_auc": 0.18512105904510107,
+   "base_rate": 0.10678807947019868,
+   "recall": 0.6511627906976745,
+   "precision": 0.17248459958932238,
+   "top3_groups": [
+    "ovn02_humidity_mean",
+    "grade",
+    "prs01_maint_h"
+   ],
+   "primary_humidity_rank": 1,
+   "other_ranks": {
+    "supplier_grade": 2,
+    "prs01_maint": 3
+   },
+   "pattern_pass": true,
+   "shuffle_mean": 0.11353009483263699,
+   "shuffle_max": 0.14629012859235602,
+   "shuffle_pass": true,
+   "batch_sec": 465
+  },
+  {
+   "dataset": "B_s4",
+   "pr_auc": 0.24128237449475443,
+   "base_rate": 0.10693400167084377,
+   "recall": 0.8125,
+   "precision": 0.20925553319919518,
+   "top3_groups": [
+    "grade",
+    "ovn02_humidity_max",
+    "prs01_maint_h"
+   ],
+   "primary_humidity_rank": 2,
+   "other_ranks": {
+    "supplier_grade": 1,
+    "prs01_maint": 3
+   },
+   "pattern_pass": true,
+   "shuffle_mean": 0.11114576321138465,
+   "shuffle_max": 0.14693260856909518,
+   "shuffle_pass": true,
+   "batch_sec": 504
+  },
+  {
+   "dataset": "B_s5",
+   "pr_auc": 0.2143651388584937,
+   "base_rate": 0.11024305555555555,
+   "recall": 0.8818897637795275,
+   "precision": 0.1342925659472422,
+   "top3_groups": [
+    "ovn02_humidity_mean",
+    "grade",
+    "prs01_humidity_mean"
+   ],
+   "primary_humidity_rank": 1,
+   "other_ranks": {
+    "supplier_grade": 2,
+    "prs01_maint": null
+   },
+   "pattern_pass": true,
+   "shuffle_mean": 0.11496128985468983,
+   "shuffle_max": 0.139349248450013,
+   "shuffle_pass": true,
+   "batch_sec": 484
+  }
+ ],
+ "pass": {
+  "pattern_all_seeds": true,
+  "shuffle_control_all_seeds": true,
+  "batch_<=30min_all_runs": true
+ }
+}

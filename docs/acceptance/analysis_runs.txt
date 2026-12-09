@@ -1,0 +1,22 @@
+gen_A_s1 rc=0 sec=40
+ctrl_A_s1 rc=0 sec=5
+gen_B_s1 rc=0 sec=170
+16:21:06 stale_sweep_s1 rc=0 sec=5
+16:28:17 full_B_s1 rc=0 sec=430
+16:31:23 gen_B_s2 rc=0 sec=185
+16:31:33 stale_sweep_s2 rc=0 sec=6
+16:32:54 full_B_s2 rc=1 sec=81
+16:36:17 gen_B_s3 rc=0 sec=203
+16:36:29 stale_sweep_s3 rc=0 sec=5
+16:44:14 full_B_s3 rc=0 sec=465
+16:47:49 gen_B_s4 rc=0 sec=215
+16:48:02 stale_sweep_s4 rc=0 sec=5
+16:56:26 full_B_s4 rc=0 sec=504
+17:00:16 gen_B_s5 rc=0 sec=230
+17:00:34 stale_sweep_s5 rc=0 sec=5
+17:08:39 full_B_s5 rc=0 sec=484
+17:09:24 hash_B_s1_a rc=0 sec=45
+17:10:11 hash_B_s1_b rc=0 sec=47
+17:10:11 DONE
+17:14:32 gen_B_s2_adj rc=0 sec=251
+17:22:59 full_B_s2_adj rc=0 sec=497
