@@ -1,0 +1,32 @@
+# 규격 한계(Spec). 관리 한계(Control)는 데이터셋 A로 산출해 var/models/control_limits.json에 둔다.
+[spec.temperature]
+lo = 15.0
+hi = 32.0
+
+[spec.humidity]
+lo = 30.0
+hi = 65.0
+
+[spec.dust]
+lo = 0.0
+hi = 150.0
+
+[spec.vibration]
+lo = 0.0
+hi = 7.0
+
+[spec.mix_speed]
+lo = 1100.0
+hi = 1300.0
+
+[spec.press_pressure]
+lo = 18.0
+hi = 22.0
+
+[spec.oven_temp]
+lo = 170.0
+hi = 190.0
+
+[spec.coating_speed]
+lo = 10.0
+hi = 14.0
