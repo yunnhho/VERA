@@ -53,3 +53,21 @@ def test_wrong_attempt_or_worker_is_fenced():
         with jobrun.Run(fake, heartbeat_s=3600).fenced_tx():
             pass
     assert jobrun.finish(cl, False, "x") and state(cl.run_id) == "FAILED"
+
+
+def test_heartbeat_not_blocked_by_long_fenced_tx_and_lost_lease_rolls_back():
+    name = f"T-{uuid.uuid4().hex[:8]}"
+    cl = jobrun.claim("w1", run_id=jobrun.create(name))
+    run = jobrun.Run(cl, heartbeat_s=3600)
+    with run.fenced_tx() as c:                            # 긴 쓰기 트랜잭션 도중
+        c.execute("SET LOCAL lock_timeout = '2s'")
+        assert jobrun.heartbeat(cl) is True               # 다른 연결의 heartbeat가 막히지 않는다
+    marker = f"T-mark-{uuid.uuid4().hex[:6]}"
+    with pytest.raises(jobrun.LeaseLost):
+        with run.fenced_tx() as c:
+            c.execute("INSERT INTO dataset (dataset_id, kind) VALUES (%s, 'LIVE')", (marker,))
+            with db.tx() as c2:                           # 트랜잭션 도중 lease 만료
+                c2.execute("UPDATE job_run SET lease_until = now() - interval '1 s' WHERE run_id = %s",
+                           (cl.run_id,))
+    with db.tx() as c:                                    # 커밋 직전 재확인으로 쓰기 전체가 롤백됐다
+        assert c.execute("SELECT 1 FROM dataset WHERE dataset_id = %s", (marker,)).fetchone() is None

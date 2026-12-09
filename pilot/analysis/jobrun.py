@@ -138,11 +138,19 @@ class Run:
 
     @contextmanager
     def fenced_tx(self) -> Iterator[psycopg.Connection]:
+        """시작할 때 잠금 없이 소유권을 확인하고(빠른 실패), 커밋 직전에 FOR UPDATE로 다시 확인한다.
+
+        job_run 행 잠금을 트랜잭션 내내 잡으면 같은 run의 heartbeat UPDATE가 막혀 lease가 만료된다.
+        커밋 직전 확인만으로도 소유권을 잃은 Worker의 쓰기는 커밋 전에 거부된다.
+        """
+        c = self.claim
+        args = (c.run_id, c.attempt_no, c.worker)
         with db.tx() as conn:
-            c = self.claim
-            if conn.execute(FENCE_SQL + " FOR UPDATE", (c.run_id, c.attempt_no, c.worker)).fetchone() is None:
+            if conn.execute(FENCE_SQL, args).fetchone() is None:
                 raise LeaseLost(f"run {c.run_id} attempt {c.attempt_no} 소유권 없음")
             yield conn
+            if conn.execute(FENCE_SQL + " FOR UPDATE", args).fetchone() is None:
+                raise LeaseLost(f"run {c.run_id} attempt {c.attempt_no} 커밋 직전 소유권 상실")
 
 
 def execute(job_name: str, fn: Callable[[Run], object], params: dict | None = None,
