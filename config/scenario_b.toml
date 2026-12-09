@@ -1,0 +1,32 @@
+# 데이터셋 B(원인 주입) 시나리오. 아래 값은 모두 dataset.params에 그대로 기록된다 (설계서 7장).
+# 데이터셋 A는 이 파일을 쓰지 않는다 (기저 불량률만 쓰고 요인과 무관).
+
+[base]
+ng_rate = 0.04                       # 요인과 무관한 기저 불량 확률
+base_classes = ["scratch", "dent", "stain"]
+
+# 주입 1 (주 변수): EQ-OVN-02 습도 상승 구간. 이 구간에 경화 중인 제품의 NG 확률 상승.
+[humidity_episode]
+equipment = "EQ-OVN-02"
+episodes_per_day = 1                 # 생산 구간 안에 하루 1회
+duration_min = [40, 80]
+amplitude = 18.0                     # %RH, 사다리꼴 상승
+ramp_min = 5
+ng_threshold = 55.0                  # 경화 구간 평균 습도가 이 값을 넘으면
+ng_slope = 0.02                      # 1 %RH 당 NG 확률 증가
+ng_cap = 0.35
+defect_class = "bubble"
+
+# 주입 2: 공급업체 SUP-C 의 등급 C Lot
+[supplier_lot]
+supplier = "SUP-C"
+grade = "C"
+ng_add = 0.12
+defect_class = "crack"
+
+# 주입 3: EQ-PRS-01 정비 후 경과 시간이 길 때
+[maintenance]
+equipment = "EQ-PRS-01"
+hours_threshold = 48.0
+ng_add = 0.08
+defect_class = "burr"
