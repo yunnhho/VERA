@@ -1,0 +1,64 @@
+# 파일럿 설정. 장비에 따라 달라지는 값은 여기에 둔다 (설계서 3장 장비 독립성).
+# 접속 정보(DSN, 비밀번호)는 환경 변수로만 주입한다: PILOT_DB_DSN, PGPASSFILE.
+
+[db]
+dsn = "host=localhost port=5432 dbname=pilot user=pilot_app"
+pool_max = 4
+
+[mqtt]
+host = "127.0.0.1"
+port = 1883
+session_expiry_s = 86400
+keepalive_s = 30
+
+[paths]
+data_root = "C:/00P_VERA/var"          # 이미지, 모델, 백업 임시, 로그
+images = "C:/00P_VERA/var/images"
+quarantine = "C:/00P_VERA/var/quarantine"
+models = "C:/00P_VERA/var/models"
+locks = "C:/00P_VERA/var/locks"
+logs = "C:/00P_VERA/var/logs"
+reports = "C:/00P_VERA/var/reports"
+backup_target = "D:/pilot_backup"      # 외장 디스크/NAS 경로. 없으면 백업 실패 Alert
+
+[line]
+line = "L1"
+live_dataset_id = "LIVE"
+product_interval_s = 5.0
+
+[vision]
+device = "cuda"
+model_dir = "C:/00P_VERA/var/models/rtdetr"
+input_size = 640
+lease_s = 30
+camera_kind = "folder"                 # folder | opencv
+camera_folder = "C:/00P_VERA/var/camera_feed"
+camera_device = 0
+min_brightness = 20.0
+max_brightness = 235.0
+min_blur = 15.0
+threshold_cache_s = 10
+
+[train]
+batch = 4
+grad_accum = 1
+amp = false                            # GTX 16 시리즈 fp16에서 NaN (Phase 0 실측)
+epochs = 30
+lr = 1e-4
+
+[batch]
+heartbeat_s = 30
+stale_s = 300
+
+[llm]
+host = "http://127.0.0.1:11434"
+model = "qwen3:4b"
+num_thread = 1                         # Phase 0: 2 이상이면 P2 p95 +33% 이상 (기준 20%)
+timeout_s = 300
+
+[supervisor]
+ready_timeout_s = 120
+heartbeat_dead_s = 60
+backoff_start_s = 5
+backoff_max_s = 300
+max_restarts_10min = 5
