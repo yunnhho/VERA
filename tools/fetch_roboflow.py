@@ -16,15 +16,22 @@ import requests
 
 from pilot.config import ROOT
 
-WORKSPACE, PROJECT = "class-f1lf9", "neu-surface-defect-database"
+WORKSPACE = os.environ.get("RF_WORKSPACE", "class-f1lf9")
+PROJECT = os.environ.get("RF_PROJECT", "neu-surface-defect-database")
 OUT = ROOT / "var" / "datasets" / "neu_det_rf"
 API = "https://api.roboflow.com"
 
 
+def get_json(url: str, key: str, timeout: int = 60) -> dict:
+    """키가 에러 메시지·로그에 남지 않도록 URL을 가린다."""
+    r = requests.get(url, params={"api_key": key}, timeout=timeout)
+    if not r.ok:
+        raise SystemExit(f"Roboflow {r.status_code}: {url} :: {r.text[:200].replace(key, '***')}")
+    return r.json()
+
+
 def latest_version(key: str) -> int:
-    r = requests.get(f"{API}/{WORKSPACE}/{PROJECT}", params={"api_key": key}, timeout=60)
-    r.raise_for_status()
-    versions = r.json()["project"]["versions"]
+    versions = get_json(f"{API}/{WORKSPACE}/{PROJECT}", key)["project"]["versions"]
     return max(int(v["id"].rsplit("/", 1)[-1]) for v in versions)
 
 
@@ -35,9 +42,7 @@ def main() -> None:
     if not key:
         raise SystemExit("ROBOFLOW_API_KEY 환경 변수가 없습니다")
     ver = ap.parse_args().version or latest_version(key)
-    r = requests.get(f"{API}/{WORKSPACE}/{PROJECT}/{ver}/coco", params={"api_key": key}, timeout=120)
-    r.raise_for_status()
-    link = r.json()["export"]["link"]
+    link = get_json(f"{API}/{WORKSPACE}/{PROJECT}/{ver}/coco", key, 120)["export"]["link"]
     blob = requests.get(link, timeout=600).content
     OUT.mkdir(parents=True, exist_ok=True)
     zipfile.ZipFile(io.BytesIO(blob)).extractall(OUT)
