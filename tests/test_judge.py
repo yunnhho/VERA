@@ -54,3 +54,10 @@ def test_missing_classes_and_rule_validation():
     assert missing_classes(["a"], {"a": N, "x": N}) == []
     with pytest.raises(ValueError):
         Rule(0.3, 0.5)
+
+
+def test_pick_threshold_prefers_highest_th_meeting_recall():
+    from pilot.vision.train import pick_threshold
+    curve = [(0.2, 0.98), (0.3, 0.95), (0.4, 0.91), (0.5, 0.85)]
+    assert pick_threshold(curve, 0.90) == 0.4
+    assert pick_threshold([(0.2, 0.7), (0.3, 0.8), (0.4, 0.6)], 0.90) == 0.3

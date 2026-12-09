@@ -274,6 +274,31 @@ def make_thresholds(model_id: str, created_by: str, reason: str, ng: float, revi
     return tid
 
 
+def pick_threshold(curve: list[tuple[float, float | None]], min_recall: float) -> float:
+    """recall 기준을 만족하는 가장 높은 ng_th (높을수록 오검출이 준다). 없으면 recall이 가장 높은 값."""
+    ok = [th for th, rec in curve if rec is not None and rec >= min_recall]
+    if ok:
+        return max(ok)
+    return max(curve, key=lambda x: (x[1] or 0, -x[0]))[0]
+
+
+def tune_thresholds(model_id: str, created_by: str, min_recall: float = ACCEPT["recall"]) -> int:
+    """val 세트에서 이미지 단위 NG Recall 우선으로 공통 ng_th를 고른다 (설계서 7장: val로 임계값 선정)."""
+    row = _model_row(model_id)
+    manifest, ws = load_manifest(row["split_manifest_id"])
+    ds = VisionDataset(ws, manifest, "val")
+    model = RTDetrForObjectDetection.from_pretrained(row["artifact_path"]).to(_device())
+    preds = predict_dataset(model, ds, _device())
+    classes = list(row["class_map"].values())
+    curve = []
+    for th in [round(0.20 + 0.05 * i, 2) for i in range(13)]:          # 0.20 ~ 0.80
+        rules = {c: Rule(th, max(0.10, round(th - 0.15, 2)), NORMAL) for c in classes}
+        curve.append((th, _image_level(ds, preds, rules)["recall"]))
+    ng = pick_threshold(curve, min_recall)
+    reason = f"val 이미지 단위 recall 우선 선정 (min_recall={min_recall}, curve={curve})"
+    return make_thresholds(model_id, created_by, reason, ng, max(0.10, round(ng - 0.15, 2)), [])
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     argv = sys.argv[1:] if argv is None else argv
@@ -283,6 +308,11 @@ def main(argv: list[str] | None = None) -> None:
         ap.add_argument("--split", default="test", choices=SPLITS)
         a = ap.parse_args(argv)
         evaluate(a.model_id, a.split)
+    elif argv and argv[0] == "tune":
+        ap.add_argument("cmd"); ap.add_argument("--model-id", required=True)
+        ap.add_argument("--created-by", required=True)
+        a = ap.parse_args(argv)
+        tune_thresholds(a.model_id, a.created_by)
     elif argv and argv[0] == "thresholds":
         ap.add_argument("cmd"); ap.add_argument("--model-id", required=True)
         ap.add_argument("--created-by", required=True); ap.add_argument("--reason", required=True)
