@@ -33,7 +33,7 @@ OUT = ROOT / "var" / "acceptance" / "faults"
 SYSTEM_ONLY = "p1,sim_sensor,p4,p5"
 FRESH_S = 30.0
 TERMINAL = ("DONE", "MISSED", "FAILED_FINAL")
-PG_SERVICE = os.environ.get("PILOT_PG_SERVICE", "postgresql")
+PG_SERVICE = os.environ.get("PILOT_PG_SERVICE", "postgresql@16-main")  # postgresql.service 는 껍데기라 is-active 가 무의미
 
 
 # ============================================================ 순수 헬퍼 (DB 불필요)

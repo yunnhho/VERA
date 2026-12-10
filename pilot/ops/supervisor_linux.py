@@ -28,7 +28,7 @@ from pilot.config import ROOT, section
 log = logging.getLogger("supervisor")
 PY = sys.executable
 NORMAL, BELOW_NORMAL = 0, 10   # nice 값
-PG_SERVICE = os.environ.get("PILOT_PG_SERVICE", "postgresql")
+PG_SERVICE = os.environ.get("PILOT_PG_SERVICE", "postgresql@16-main")  # postgresql.service 는 껍데기라 is-active 가 무의미
 WINDOW_S = 600.0
 STOP_GRACE_S = 20.0
 POLL_S = 5.0

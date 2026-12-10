@@ -16,6 +16,8 @@ ExecStop=/opt/pilot/.venv/bin/python -m pilot.ops.supervisor stop
 TimeoutStopSec=300
 Restart=on-failure
 RestartSec=10
+# 사전 점검 실패(exit 2)는 재시작해도 같으므로 멈춘다
+RestartPreventExitStatus=2
 
 [Install]
 WantedBy=multi-user.target
