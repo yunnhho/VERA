@@ -1,7 +1,7 @@
 """백업 (설계서 3장 v1.4·v1.5): 임시 폴더 복사 -> manifest(sha256) -> COMPLETE -> rename. COMPLETE만 유효.
 
     python -m pilot.ops.backup run | verify <dir> | restore-test [dir]
-대상 경로는 PILOT_BACKUP_TARGET (없으면 paths.backup_target). 합성 데이터는 데이터가 아니라 dataset.params만 백업한다.
+대상 경로는 PILOT_BACKUP_TARGET (없으면 paths.backup_target). pg_dump는 pilot 스키마 전체(합성 이력 포함), dataset.params는 별도 JSON으로도 남긴다.
 """
 from __future__ import annotations
 
@@ -242,8 +242,14 @@ def _compare(backup_dir: Path, manifest: dict, lo: dict, hi: dict) -> dict:
         for t, n in counts.items():
             if not lo[t] <= n <= hi[t]:
                 problems.append(f"count {t}: restored={n} expected {lo[t]}..{hi[t]}")
-        refs = conn.execute("SELECT DISTINCT image_path, image_sha256 FROM inspection "
-                            "WHERE method = 'AI' AND image_path IS NOT NULL").fetchall()
+        # 합성 이력(synthetic://)은 파일이 없고, 백업 전에 이미 MISSING/CORRUPT로 판정된 이미지는 비교에서 뺀다
+        refs = conn.execute("""SELECT DISTINCT i.image_path, i.image_sha256 FROM inspection i
+                               LEFT JOIN v_image_status s ON s.inspection_id = i.inspection_id
+                               WHERE i.method = 'AI' AND i.image_path IS NOT NULL
+                                 AND i.image_path NOT LIKE 'synthetic://%%'
+                                 AND COALESCE(s.status, 'OK') = 'OK'""").fetchall()
+        known_bad = conn.execute("""SELECT count(*) FROM inspection i JOIN v_image_status s USING (inspection_id)
+                                    WHERE i.image_path NOT LIKE 'synthetic://%%' AND s.status <> 'OK'""").fetchone()[0]
     n_ok = 0
     for path, sha in refs:
         p = Path(path)
@@ -255,8 +261,8 @@ def _compare(backup_dir: Path, manifest: dict, lo: dict, hi: dict) -> dict:
             problems.append(f"image hash differs from DB: {path}")
         else:
             n_ok += 1
-    return {"ok": not problems, "problems": problems, "counts": counts, "images_checked": len(refs),
-            "images_ok": n_ok}
+    return {"ok": not problems, "problems": problems[:50], "n_problems": len(problems), "counts": counts,
+            "images_checked": len(refs), "images_ok": n_ok, "excluded_known_missing_or_corrupt": known_bad}
 
 
 def main(argv: list[str]) -> int:
