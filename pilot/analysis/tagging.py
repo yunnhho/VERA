@@ -30,7 +30,8 @@ FROM alert a, product_process pp, product p
 WHERE a.dataset_id = %(ds)s AND p.dataset_id = a.dataset_id AND pp.product_id = p.product_id
   AND pp.equipment_id = a.equipment_id
   AND pp.in_ts > a.start_ts - interval '1 day'      -- 인덱스용 사전 필터 (공정 체류는 하루 미만)
-  AND tstzrange(pp.in_ts, COALESCE(pp.out_ts, %(asof)s), '()') && tstzrange(a.start_ts, COALESCE(a.end_ts, %(asof)s), '()')"""
+  AND a.end_ts <= %(asof)s AND pp.in_ts < %(asof)s   -- 시점 고정: asof 전에 끝난 Alert만 (LIVE는 계속 진행 중)
+  AND tstzrange(pp.in_ts, COALESCE(pp.out_ts, %(asof)s), '()') && tstzrange(a.start_ts, a.end_ts, '()')"""
 
 
 def tag_alerts(dataset_id: str, asof: datetime | None = None, recent: timedelta | None = None,
@@ -62,12 +63,15 @@ def tag_alerts(dataset_id: str, asof: datetime | None = None, recent: timedelta 
 
 
 def verify_tagging(dataset_id: str, asof: datetime, conn: psycopg.Connection | None = None) -> dict:
-    """asof 시각으로 고정해 독립 SQL로 다시 계산하고 저장된 product_alert와 비교한다."""
+    """asof 시각으로 고정해 독립 SQL로 다시 계산하고 저장된 product_alert와 비교한다.
+
+    asof 전에 끝난 Alert만 비교한다: 끝난 Alert의 태깅은 이후 재태깅에도 바뀌지 않는다. 진행 중 Alert는 제외.
+    """
     def work(c):
         exp = {(r["product_id"], r["alert_id"]) for r in c.execute(EXPECTED_SQL, {"ds": dataset_id, "asof": asof})}
         got = {(r["product_id"], r["alert_id"]) for r in c.execute(
             "SELECT pa.product_id, pa.alert_id FROM product_alert pa JOIN alert a USING (alert_id) "
-            "WHERE a.dataset_id = %s", (dataset_id,))}
+            "WHERE a.dataset_id = %s AND a.end_ts <= %s", (dataset_id, asof))}
         return {"expected": len(exp), "stored": len(got), "missing": len(exp - got), "extra": len(got - exp),
                 "match": exp == got}
     if conn is not None:
