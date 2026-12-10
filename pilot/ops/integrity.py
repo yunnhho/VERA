@@ -95,6 +95,7 @@ def check_records(conn, run: Run, images_dir: Path, dataset_id: str | None = Non
                    ORDER BY checked_at DESC, check_id DESC LIMIT 1) AS last_status
            FROM inspection i LEFT JOIN inspection_job j ON j.job_id = i.job_id
            WHERE i.method = 'AI' AND i.image_path IS NOT NULL
+             AND i.image_path NOT LIKE 'synthetic://%%'   -- 합성 이력 데이터는 파일이 없다 (simdata)
              AND (j.lease_until IS NULL OR j.lease_until < now())
              AND (%s::text IS NULL OR i.dataset_id = %s)""", (dataset_id, dataset_id)).fetchall()
     summary = {"OK": 0, "MISSING": 0, "CORRUPT": 0}

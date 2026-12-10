@@ -85,3 +85,17 @@ def test_second_run_blocked_while_running():
         assert a is not None
         assert ig.start_run(conn) is None
         ig.finish(conn, a, "SUCCEEDED")
+
+
+@pytest.mark.db
+def test_synthetic_history_images_are_not_checked(tmp_path):
+    """합성 이력(A/B)은 synthetic:// 가상 경로라 파일이 없다. MISSING 으로 표시되면 학습 라벨에서 통째로 빠진다."""
+    with db.tx() as conn:
+        syn = seed_inspection(conn, image_path="synthetic://B_x/P1.jpg")
+        run = ig.start_run(conn)
+        assert run is not None
+        ig.check_records(conn, run, tmp_path, dataset_id=syn["dataset_id"])
+        row = conn.execute("SELECT status FROM v_image_status WHERE inspection_id = %s",
+                           (syn["inspection_id"],)).fetchone()
+        ig.finish(conn, run, "SUCCEEDED")
+    assert row is None
