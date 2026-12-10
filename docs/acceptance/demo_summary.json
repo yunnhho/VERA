@@ -1,0 +1,147 @@
+{
+ "runs": [
+  {
+   "run": 1,
+   "ok_a": true,
+   "ok_b": true,
+   "steps": [
+    {
+     "step": "A1 실시간 판정",
+     "ok": true,
+     "sec": 54.5,
+     "detail": {
+      "inspection_id": 53625
+     }
+    },
+    {
+     "step": "A2 환경·SPC",
+     "ok": true,
+     "sec": 13.8,
+     "detail": {
+      "charts": 1
+     }
+    },
+    {
+     "step": "A3 평상시 기준선(IForest)",
+     "ok": true,
+     "sec": 13.4,
+     "detail": {
+      "models": 1
+     }
+    },
+    {
+     "step": "B1 원인 분석(SHAP)",
+     "ok": true,
+     "sec": 13.6,
+     "detail": {
+      "tables": 1
+     }
+    },
+    {
+     "step": "B2 LLM 리포트",
+     "ok": true,
+     "sec": 13.0,
+     "detail": {
+      "fallback_shown": false
+     }
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "ok_a": true,
+   "ok_b": true,
+   "steps": [
+    {
+     "step": "A1 실시간 판정",
+     "ok": true,
+     "sec": 51.4,
+     "detail": {
+      "inspection_id": 53646
+     }
+    },
+    {
+     "step": "A2 환경·SPC",
+     "ok": true,
+     "sec": 13.1,
+     "detail": {
+      "charts": 1
+     }
+    },
+    {
+     "step": "A3 평상시 기준선(IForest)",
+     "ok": true,
+     "sec": 12.9,
+     "detail": {
+      "models": 1
+     }
+    },
+    {
+     "step": "B1 원인 분석(SHAP)",
+     "ok": true,
+     "sec": 13.8,
+     "detail": {
+      "tables": 1
+     }
+    },
+    {
+     "step": "B2 LLM 리포트",
+     "ok": true,
+     "sec": 18.7,
+     "detail": {
+      "fallback_shown": false
+     }
+    }
+   ]
+  },
+  {
+   "run": 3,
+   "ok_a": true,
+   "ok_b": true,
+   "steps": [
+    {
+     "step": "A1 실시간 판정",
+     "ok": true,
+     "sec": 68.1,
+     "detail": {
+      "inspection_id": 53668
+     }
+    },
+    {
+     "step": "A2 환경·SPC",
+     "ok": true,
+     "sec": 13.6,
+     "detail": {
+      "charts": 1
+     }
+    },
+    {
+     "step": "A3 평상시 기준선(IForest)",
+     "ok": true,
+     "sec": 13.3,
+     "detail": {
+      "models": 1
+     }
+    },
+    {
+     "step": "B1 원인 분석(SHAP)",
+     "ok": true,
+     "sec": 13.4,
+     "detail": {
+      "tables": 1
+     }
+    },
+    {
+     "step": "B2 LLM 리포트",
+     "ok": true,
+     "sec": 13.9,
+     "detail": {
+      "fallback_shown": false
+     }
+    }
+   ]
+  }
+ ],
+ "pass_a_3_consecutive": true,
+ "pass_b_3_consecutive": true
+}
