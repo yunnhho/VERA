@@ -186,17 +186,19 @@ def page_analysis() -> None:
         st.info("예측 결과가 없습니다.")
         return
     feat: dict[str, list[float]] = {}
-    grp: dict[str, list[float]] = {}
     for p in preds:
-        for name, val, group in normalize_shap(p["shap_top"]):
+        for name, val, _ in normalize_shap(p["shap_top"]):
             feat.setdefault(name, []).append(abs(val))
-            if group:
-                grp.setdefault(group, []).append(abs(val))
+    # 상관 묶음 순위는 예측 행이 아니라 test 평가(12장 묶음 단위 판정)에 있다
+    test_ev = next((e["metrics"] for e in ev if e["split"] == "test"), {})
+    groups = {f"{g['head']} (+{len(g.get('members', [])) - 1})": g["score"] for g in test_ev.get("shap_groups", [])}
     c1, c2 = st.columns(2)
-    for col, title, d in ((c1, "SHAP Top 변수 (평균 |SHAP|)", feat), (c2, "SHAP 묶음", grp)):
+    for col, title, s in ((c1, "SHAP Top 변수 (예측별 |SHAP| 평균)",
+                           pd.Series({k: sum(v) / len(v) for k, v in feat.items()})),
+                          (c2, "SHAP 묶음 (test 평균 |SHAP| 합)", pd.Series(groups, dtype=float))):
         with col:
             st.subheader(title)
-            s = pd.Series({k: sum(v) / len(v) for k, v in d.items()}).sort_values(ascending=False).head(10)
+            s = s.sort_values(ascending=False).head(10)
             st.bar_chart(s) if not s.empty else st.caption("해당 정보 없음")
     st.subheader("예측 (최근 2000건 중 점수 상위)")
     top = pd.DataFrame(preds).drop(columns=["shap_top"]).sort_values("score", ascending=False).head(50)
