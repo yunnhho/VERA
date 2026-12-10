@@ -1,0 +1,21 @@
+# Linux(Ubuntu) 판: 감독자를 부팅 시 자동 기동한다. /etc/systemd/system/pilot-supervisor.service 로 복사.
+# 감독자가 P1~P5·시뮬레이터를 띄우고 재시작한다(설계서 3장). systemd 는 감독자 자신만 지킨다.
+[Unit]
+Description=Pilot supervisor (vision AI + environment judgement)
+After=network-online.target postgresql.service mosquitto.service ollama.service
+Wants=postgresql.service mosquitto.service
+
+[Service]
+Type=simple
+User=pilot
+WorkingDirectory=/opt/pilot
+Environment=PYTHONUTF8=1
+Environment=PGPASSFILE=/home/pilot/.pgpass
+ExecStart=/opt/pilot/.venv/bin/python -m pilot.ops.supervisor start
+ExecStop=/opt/pilot/.venv/bin/python -m pilot.ops.supervisor stop
+TimeoutStopSec=300
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
