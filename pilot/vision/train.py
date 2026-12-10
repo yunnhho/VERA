@@ -182,10 +182,15 @@ def train(manifest_id: str, epochs: int | None, max_steps: int | None) -> str:
             model.save_pretrained(out_dir)
         if max_steps and step >= max_steps:
             break
-    sha = sha256_file(out_dir / "model.safetensors")
     params = {"epochs": epochs, "batch": cfg["batch"], "grad_accum": accum, "lr": cfg["lr"], "optimizer": "AdamW",
               "grad_clip": GRAD_CLIP, "amp": False, "max_steps": max_steps, "steps_run": step,
               "best_epoch": best_epoch, "base_model": BASE_MODEL_ID, "seed": manifest["seed"]}
+    return register(model_id, out_dir, manifest_id, classes, params, val_metrics)
+
+
+def register(model_id: str, out_dir: Path, manifest_id: str, classes: list[str], params: dict,
+             val_metrics: dict) -> str:
+    sha = sha256_file(out_dir / "model.safetensors")
     with db.tx() as conn:
         conn.execute("""INSERT INTO model_registry (model_id, model_type, artifact_path, artifact_sha256, class_map,
                         preprocess, params, split_manifest_id, code_commit, env_hash)
@@ -193,8 +198,19 @@ def train(manifest_id: str, epochs: int | None, max_steps: int | None) -> str:
                      (model_id, str(out_dir), sha, json.dumps(dict(enumerate(classes))), json.dumps(PREPROCESS),
                       json.dumps(params), manifest_id, git_commit(), env_hash()))
     _insert_eval(model_id, "val", val_metrics)
-    log.info("모델 등록: %s sha256=%s val_AP50=%.4f", model_id, sha, best)
+    log.info("모델 등록: %s sha256=%s val_AP50=%.4f", model_id, sha, val_metrics.get("ap50", float("nan")))
     return model_id
+
+
+def register_saved(out_dir: Path, manifest_id: str, params: dict) -> str:
+    """학습은 끝났으나 등록이 실패한 저장 가중치를 등록한다. val 지표는 저장된 모델로 다시 잰다."""
+    manifest, ws = load_manifest(manifest_id)
+    val_ds = VisionDataset(ws, manifest, "val")
+    device = _device()
+    model = RTDetrForObjectDetection.from_pretrained(out_dir).to(device)
+    m = coco_ap50(val_ds, predict_dataset(model, val_ds, device))
+    return register(out_dir.name, out_dir, manifest_id, val_ds.classes, {**params, "registered_late": True},
+                    {**m, "epoch": params.get("best_epoch")})
 
 
 # ------------------------------------------------------------ evaluate
@@ -321,6 +337,16 @@ def main(argv: list[str] | None = None) -> None:
         a = ap.parse_args(argv)
         make_thresholds(a.model_id, a.created_by, a.reason, a.ng, a.review,
                         [c for c in a.critical.split(",") if c])
+    elif argv and argv[0] == "register-saved":
+        ap.add_argument("cmd"); ap.add_argument("--model-dir", required=True, type=Path)
+        ap.add_argument("--manifest", required=True)
+        ap.add_argument("--epochs", type=int, required=True); ap.add_argument("--best-epoch", type=int, required=True)
+        a = ap.parse_args(argv)
+        cfg = section("train")
+        print(register_saved(a.model_dir, a.manifest, {
+            "epochs": a.epochs, "batch": cfg["batch"], "grad_accum": cfg["grad_accum"], "lr": cfg["lr"],
+            "optimizer": "AdamW", "grad_clip": GRAD_CLIP, "amp": False, "best_epoch": a.best_epoch,
+            "base_model": BASE_MODEL_ID, "seed": load_manifest(a.manifest)[0]["seed"]}))
     else:
         ap.add_argument("--manifest", required=True)
         ap.add_argument("--epochs", type=int); ap.add_argument("--max-steps", type=int)

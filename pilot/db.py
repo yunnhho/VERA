@@ -19,6 +19,7 @@ def pool() -> ConnectionPool:
         cfg = section("db")
         _pool = ConnectionPool(
             cfg["dsn"], min_size=1, max_size=cfg["pool_max"], open=True,
+            check=ConnectionPool.check_connection,   # DB 재시작 뒤 끊긴 연결을 내주지 않는다
             kwargs={"row_factory": dict_row, "options": "-c search_path=pilot -c timezone=UTC"},
         )
     return _pool
