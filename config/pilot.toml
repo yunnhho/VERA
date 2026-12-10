@@ -36,7 +36,7 @@ camera_folder = "C:/00P_VERA/var/camera_feed"
 camera_device = 0
 min_brightness = 20.0
 max_brightness = 235.0
-min_blur = 15.0
+min_blur = 2.0     # NEU train split Laplacian 분산 최소 2.06 (2026-12-10 보정). 실카메라 도입 시 재보정
 threshold_cache_s = 10
 
 [train]

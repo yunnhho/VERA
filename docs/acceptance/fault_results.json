@@ -1,0 +1,133 @@
+[
+ {
+  "name": "broker_restart",
+  "pass": true,
+  "expected": "브로커 복귀 후 P1/센서 READY, 발행 id 누락 0 (outage 중 실패 발행은 CSV 미기록)",
+  "finished_at": "2026-12-09T08:31:11.243775+00:00",
+  "observed": {
+   "broker_up": true,
+   "published": 75,
+   "missing": 0,
+   "conflicts": 0,
+   "published_dups": 0
+  }
+ },
+ {
+  "name": "camera_disconnect",
+  "pass": true,
+  "expected": "window Job 에 CAM_DISCONNECTED 기록, P1/센서/P2 heartbeat 정상, 복구 후 Job 전부 DONE",
+  "finished_at": "2026-12-10T00:19:12.716493+00:00",
+  "observed": {
+   "window_jobs": 5,
+   "window_jobs_with_CAM_DISCONNECTED": 5,
+   "other_processes_fresh": true,
+   "p1_messages_during_window": 135,
+   "after_exit": 0,
+   "after_states": {
+    "DONE": 3
+   }
+  }
+ },
+ {
+  "name": "db_outage_30s",
+  "pass": true,
+  "expected": "DB 복구 후 발행 id 전부 적재(누락 0), P1/센서 READY 복귀, 감독자 생존",
+  "finished_at": "2026-12-09T08:32:02.978172+00:00",
+  "observed": {
+   "supervisor_alive": true,
+   "published": 155,
+   "missing": 0,
+   "conflicts": 0,
+   "supervisor_events": 0
+  }
+ },
+ {
+  "name": "duplicate_event",
+  "pass": true,
+  "expected": "같은 event_id 재발행 2회 후에도 Job 1건, P2 가 DUP 으로 처리",
+  "finished_at": "2026-12-10T00:19:46.753326+00:00",
+  "observed": {
+   "event_id": "a7d790c4-76a2-4e0a-a963-560235a4d199",
+   "jobs_for_event": 1,
+   "p2_dup_log_delta": 2
+  }
+ },
+ {
+  "name": "image_tamper",
+  "pass": true,
+  "expected": "삭제 -> MISSING, 변조 -> CORRUPT, 두 제품 모두 v_training_label 제외",
+  "finished_at": "2026-12-10T00:20:17.451676+00:00",
+  "observed": {
+   "integrity_exit": 0,
+   "deleted_status": "MISSING",
+   "modified_status": "CORRUPT",
+   "still_in_training_label": []
+  }
+ },
+ {
+  "name": "late_inspect",
+  "pass": true,
+  "expected": "지연 주입 inspect_arrived 전부 MISSED/DWELL_EXPIRED (100%)",
+  "finished_at": "2026-12-10T00:19:45.680052+00:00",
+  "observed": {
+   "late_events": 3,
+   "missed_dwell_expired": 3
+  }
+ },
+ {
+  "name": "p1_kill",
+  "pass": true,
+  "expected": "P1 재시작(감독자), 창 안 발행 msg_id 누락 0, conflict 0",
+  "finished_at": "2026-12-09T08:30:45.375035+00:00",
+  "observed": {
+   "p1_restarted": true,
+   "gap_s": 11.2,
+   "published": 85,
+   "published_dups": 0,
+   "conflicts": 0,
+   "missing": 0
+  }
+ },
+ {
+  "name": "p2_kill_during_capture",
+  "pass": true,
+  "expected": "lease 만료 후 재 Claim(attempt_no 증가)되어 DONE/MISSED, 이전 시도 쓰기 없음",
+  "finished_at": "2026-12-10T00:21:12.394889+00:00",
+  "observed": {
+   "job_id": 49878,
+   "final_state": "MISSED",
+   "max_attempt_no": 2,
+   "attempt1_events_after_kill": 0
+  }
+ },
+ {
+  "name": "sim_kill_after_commit",
+  "pass": true,
+  "expected": "kill exit 137, 재시작 후 미발행 0, IN_PROGRESS 0, 이벤트 중복 0, 모든 inspect_arrived 에 Job",
+  "finished_at": "2026-12-10T00:18:06.700262+00:00",
+  "observed": {
+   "exit_code_fault_run": 137,
+   "exit_code_restart": 0,
+   "unpublished_outbox": 0,
+   "in_progress_live": 0,
+   "duplicate_events": 0,
+   "inspect_events": {
+    "total": 12,
+    "missing": 0
+   }
+  }
+ },
+ {
+  "name": "sim_kill_mid_process",
+  "pass": true,
+  "expected": "kill 시점 IN_PROGRESS>0, 재기동 후 0, resume_count>0 행 존재, 이벤트 중복 0",
+  "finished_at": "2026-12-10T00:18:25.195751+00:00",
+  "observed": {
+   "in_progress_at_kill": 1,
+   "restart_exit": 0,
+   "in_progress_after": 0,
+   "resumed_rows": 1,
+   "duplicate_events": 0
+  }
+ }
+]

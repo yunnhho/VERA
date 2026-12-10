@@ -1,0 +1,12 @@
+{
+ "count": 300,
+ "interval_s": 0.05,
+ "job_states": {
+  "DONE": 299,
+  "FAILED_FINAL": 1
+ },
+ "ai_inspections": 299,
+ "span_s": 36.367155,
+ "per_s": 8.194207108034709,
+ "pass": true
+}
