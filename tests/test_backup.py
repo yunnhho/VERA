@@ -63,3 +63,16 @@ def test_unavailable_target_returns_none(tmp_path, src):
     blocker = tmp_path / "file"
     blocker.write_text("x")
     assert backup.run(blocker / "sub", src, dump=False, record=False) is None
+
+
+def test_db_dumped_before_image_files_copied(tmp_path, monkeypatch):
+    """운영 중 백업: 덤프 뒤에 파일을 복사해야 덤프가 참조하는 이미지가 모두 백업에 들어간다."""
+    from pilot.ops import backup as bk
+    order = []
+    monkeypatch.setattr(bk, "_dataset_params", lambda out: order.append("params"))
+    monkeypatch.setattr(bk, "_count_tables", lambda: {})
+    monkeypatch.setattr(bk, "_pg_dump", lambda out: order.append("dump"))
+    monkeypatch.setattr(bk, "_registry_artifacts", lambda: [])
+    monkeypatch.setattr(bk, "_copy_tree", lambda src, dst: order.append(f"copy:{dst.name}"))
+    bk.copy_assets(tmp_path, {"images": tmp_path / "img"}, dump=True)
+    assert order.index("dump") < order.index("copy:images")

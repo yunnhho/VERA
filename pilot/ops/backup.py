@@ -102,17 +102,20 @@ def _write_complete(root: Path, digest: str) -> None:
 def copy_assets(work: Path, sources: dict[str, Path], dump: bool) -> dict:
     """work/files 아래에 복사하고 manifest에 넣을 부가 정보(db_counts 등)를 돌려준다."""
     files = work / "files"
-    for group, src in sources.items():
-        _copy_tree(src, files / group)
+    files.mkdir(parents=True, exist_ok=True)
     extra: dict = {"sources": {k: str(v) for k, v in sources.items()}}
     if dump:
-        for art in _registry_artifacts():
-            if art.exists():
-                _copy_tree(art, files / "registry" / art.name)
+        # DB를 먼저 덤프하고 파일을 나중에 복사한다. P2는 파일 저장 후 커밋하므로, 덤프가 참조하는 이미지는
+        # 덤프 시점에 이미 디스크에 있다 -> 운영 중 백업이어도 덤프의 모든 이미지가 백업에 들어간다.
         _dataset_params(files / "dataset_params.json")
         before = _count_tables()
         _pg_dump(files / "pilot.dump")
         extra["db_counts_before"], extra["db_counts_after"] = before, _count_tables()
+        for art in _registry_artifacts():
+            if art.exists():
+                _copy_tree(art, files / "registry" / art.name)
+    for group, src in sources.items():
+        _copy_tree(src, files / group)
     return extra
 
 
