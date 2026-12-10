@@ -1,0 +1,111 @@
+{
+ "tag": "2h",
+ "start": "2026-12-10T01:32:53+00:00",
+ "end": "2026-12-10T03:33:01+00:00",
+ "hours": 2.0,
+ "supervisor_alive_until_end": true,
+ "abnormal_events": [],
+ "memory": {
+  "p1_ingestor": {
+   "start_mib": 48.5546875,
+   "end_mib": 32.984375,
+   "max_mib": 48.5546875,
+   "growth_pct": -32.06757843925986
+  },
+  "sim_sensor": {
+   "start_mib": 48.69921875,
+   "end_mib": 31.21484375,
+   "max_mib": 48.69921875,
+   "growth_pct": -35.902783348038824
+  },
+  "p2_vision": {
+   "start_mib": 1355.92578125,
+   "end_mib": 528.578125,
+   "max_mib": 1355.92578125,
+   "growth_pct": -61.01717864581683
+  },
+  "sim_production": {
+   "start_mib": 48.6015625,
+   "end_mib": 32.7265625,
+   "max_mib": 48.6015625,
+   "growth_pct": -32.66355891335798
+  },
+  "p3_batch": {
+   "start_mib": 248.94921875,
+   "end_mib": 235.08984375,
+   "max_mib": 248.94921875,
+   "growth_pct": -5.567149424926643
+  },
+  "p4_api": {
+   "start_mib": 63.1640625,
+   "end_mib": 31.91796875,
+   "max_mib": 63.1640625,
+   "growth_pct": -49.46815089672233
+  },
+  "p5_ui": {
+   "start_mib": 81.63671875,
+   "end_mib": 31.2265625,
+   "max_mib": 81.63671875,
+   "growth_pct": -61.74936599837313
+  }
+ },
+ "memory_limit_pct": 10.0,
+ "integrity": {
+  "events_published": 1425,
+  "events_with_job": 1425,
+  "job_states": {
+   "DONE": 1420,
+   "FAILED_FINAL": 5
+  },
+  "all_terminal": true,
+  "done_ratio": 0.9964912280701754,
+  "latency_ms": {
+   "p50": 311.467,
+   "p95": 398.59135,
+   "p99": 411.45230000000004
+  },
+  "throughput_per_s": 0.1970033296337403,
+  "final_dup_products": 0,
+  "review_waiting": 405,
+  "sensor_published_unique": 22130,
+  "sensor_in_db": 22130,
+  "quarantined": 0,
+  "conflicts": 0
+ },
+ "image_db_check": {
+  "run_id": "d45babcf-103e-4230-905b-49e5fbbd2191",
+  "finished_at": "2026-12-10T03:34:40.419048+00:00",
+  "seconds": 52.03,
+  "image_records": {
+   "OK": 2671,
+   "MISSING": 1,
+   "CORRUPT": 1
+  },
+  "orphan_files_quarantined": [],
+  "unfinished_jobs": {
+   "count": 0,
+   "jobs": [],
+   "stale_job_runs": []
+  },
+  "unpublished_outbox": {
+   "count": 0,
+   "oldest": null
+  },
+  "route": {
+   "checked": 52477,
+   "marked": {},
+   "warnings": {}
+  }
+ },
+ "pass": {
+  "no_abnormal_termination": true,
+  "memory_growth": true,
+  "every_event_has_job": true,
+  "all_jobs_terminal": true,
+  "done_ratio_>=0.99": true,
+  "sensor_no_loss": true,
+  "final_dup_0": true,
+  "e2e_p95_<=1000ms": true,
+  "throughput_>=2_per_s_capacity": null
+ }
+}
