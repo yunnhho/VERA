@@ -186,6 +186,7 @@ class Managed:
     backoff: Backoff = field(default_factory=Backoff)
     restart_at: float | None = None
     gave_up: bool = False
+    http_fail_since: float | None = None   # HTTP health 연속 실패 시작 (heartbeat와 같은 유예를 준다)
 
 
 class Supervisor:
@@ -246,7 +247,7 @@ class Supervisor:
         if m.popen is None or m.popen.poll() is not None:
             return "프로세스 종료"
         if m.spec.health_url:
-            return None if http_ok(m.spec.health_url) else "HTTP health 실패"
+            return self._http_unhealthy(m, time.monotonic())
         try:
             with db.tx() as conn:
                 r = conn.execute("SELECT status, EXTRACT(EPOCH FROM now() - heartbeat_at)::float AS age "
@@ -257,6 +258,19 @@ class Supervisor:
         if r and r["status"] != "STOPPING" and r["age"] > self.cfg["heartbeat_dead_s"]:
             return f"heartbeat {r['age']:.0f}s 끊김"
         return None
+
+    def _http_unhealthy(self, m: Managed, now: float) -> str | None:
+        """한 번의 느린 응답으로 재시작하지 않는다: heartbeat_dead_s 동안 계속 실패해야 이상."""
+        if http_ok(m.spec.health_url):
+            m.http_fail_since = None
+            return None
+        if m.http_fail_since is None:
+            m.http_fail_since = now
+            log.warning("%s HTTP health 실패 (유예 %ss)", m.spec.name, self.cfg["heartbeat_dead_s"])
+        if now - m.http_fail_since < self.cfg["heartbeat_dead_s"]:
+            return None
+        m.http_fail_since = None
+        return f"HTTP health {self.cfg['heartbeat_dead_s']}s 연속 실패"
 
     def check(self, m: Managed, now: float) -> None:
         if m.gave_up:
