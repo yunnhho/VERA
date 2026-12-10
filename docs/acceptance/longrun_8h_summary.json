@@ -1,0 +1,118 @@
+{
+ "tag": "8h",
+ "start": "2026-12-10T03:38:33.556319+00:00",
+ "end": "2026-12-10T11:38:36.557355+00:00",
+ "hours": 8.0,
+ "supervisor_alive_until_end": true,
+ "abnormal_events": [],
+ "memory": {
+  "p1_ingestor": {
+   "metric": "priv",
+   "start_mib": 28.23828125,
+   "end_mib": 28.23828125,
+   "max_mib": 28.23828125,
+   "growth_pct": 0.0
+  },
+  "sim_sensor": {
+   "metric": "priv",
+   "start_mib": 27.62109375,
+   "end_mib": 27.5859375,
+   "max_mib": 27.68359375,
+   "growth_pct": -0.12728044123886395
+  },
+  "p2_vision": {
+   "metric": "priv",
+   "start_mib": 3004.3984375,
+   "end_mib": 3005.578125,
+   "max_mib": 3005.578125,
+   "growth_pct": 0.03926534794038705
+  },
+  "sim_production": {
+   "metric": "priv",
+   "start_mib": 27.84375,
+   "end_mib": 27.80859375,
+   "max_mib": 27.84375,
+   "growth_pct": -0.12626262626262985
+  },
+  "p3_batch": {
+   "metric": "priv",
+   "start_mib": 1220.15234375,
+   "end_mib": 1275.85546875,
+   "max_mib": 1290.36328125,
+   "growth_pct": 4.565259845242164
+  },
+  "p4_api": {
+   "metric": "priv",
+   "start_mib": 43.72265625,
+   "end_mib": 43.72265625,
+   "max_mib": 43.78515625,
+   "growth_pct": 0.0
+  },
+  "p5_ui": {
+   "metric": "priv",
+   "start_mib": 65.90625,
+   "end_mib": 66.015625,
+   "max_mib": 66.44140625,
+   "growth_pct": 0.16595542911332917
+  }
+ },
+ "memory_limit_pct": 20.0,
+ "integrity": {
+  "events_published": 5699,
+  "events_with_job": 5699,
+  "job_states": {
+   "DONE": 5678,
+   "FAILED_FINAL": 21
+  },
+  "all_terminal": true,
+  "done_ratio": 0.9963151430075452,
+  "latency_ms": {
+   "p50": 317.9,
+   "p95": 402.13685,
+   "p99": 417.7118399999999
+  },
+  "throughput_per_s": 0.1971322360785683,
+  "final_dup_products": 0,
+  "review_waiting": 710,
+  "sensor_published_unique": 19131,
+  "sensor_in_db": 19131,
+  "quarantined": 11,
+  "conflicts": 0
+ },
+ "image_db_check": {
+  "run_id": "e246c03e-f99f-4678-8fe5-f41b142f1704",
+  "finished_at": "2026-12-10T11:42:31.213293+00:00",
+  "seconds": 172.16,
+  "image_records": {
+   "OK": 8381,
+   "MISSING": 1,
+   "CORRUPT": 1
+  },
+  "orphan_files_quarantined": [],
+  "unfinished_jobs": {
+   "count": 0,
+   "jobs": [],
+   "stale_job_runs": []
+  },
+  "unpublished_outbox": {
+   "count": 0,
+   "oldest": null
+  },
+  "route": {
+   "checked": 58208,
+   "marked": {},
+   "warnings": {}
+  }
+ },
+ "pass": {
+  "no_abnormal_termination": true,
+  "memory_growth": true,
+  "every_event_has_job": true,
+  "all_jobs_terminal": true,
+  "done_ratio_>=0.99": true,
+  "sensor_no_loss": true,
+  "final_dup_0": true,
+  "e2e_p95_<=1000ms": true,
+  "throughput_>=2_per_s_capacity": null
+ }
+}
