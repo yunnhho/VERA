@@ -14,6 +14,7 @@ import statistics
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
 
@@ -28,14 +29,22 @@ def pct(xs: list[float], p: float) -> float:
     return float(np.percentile(xs, p))
 
 
-def bench_infer(model: str, size: int) -> dict:
+def load_images(folder: str | None) -> list[np.ndarray]:
+    """폴더가 있으면 실제 이미지(12장 검수), 없으면 Phase 0의 무작위 1440x1080 8장."""
+    if not folder:
+        rng = np.random.default_rng(0)
+        return [rng.integers(0, 255, (1080, 1440, 3), dtype=np.uint8) for _ in range(8)]
+    files = sorted(f for f in Path(folder).iterdir() if f.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"})
+    return [cv2.imdecode(np.fromfile(str(f), np.uint8), cv2.IMREAD_COLOR) for f in files]
+
+
+def bench_infer(model: str, size: int, images: str | None = None) -> dict:
     torch.cuda.reset_peak_memory_stats()
     base = torch.cuda.memory_allocated()
     t0 = time.perf_counter()
     det = Detector(model, "cuda", size)
     load_s = time.perf_counter() - t0
-    rng = np.random.default_rng(0)
-    imgs = [rng.integers(0, 255, (1080, 1440, 3), dtype=np.uint8) for _ in range(8)]
+    imgs = load_images(images)
     lat = []
     for i in range(WARMUP + N_INFER):
         t = time.perf_counter()
@@ -45,7 +54,7 @@ def bench_infer(model: str, size: int) -> dict:
             lat.append((time.perf_counter() - t) * 1000)
     reserved = torch.cuda.max_memory_reserved() / 2**20
     return {
-        "model": model, "input_size": size, "load_s": round(load_s, 2), "n": N_INFER,
+        "model": model, "input_size": size, "images": images or "random 1440x1080 x8", "n_distinct": len(imgs), "load_s": round(load_s, 2), "n": N_INFER,
         "latency_ms": {"p50": pct(lat, 50), "p95": pct(lat, 95), "p99": pct(lat, 99), "max": max(lat),
                        "mean": statistics.mean(lat)},
         "throughput_per_s": 1000 / statistics.mean(lat),
@@ -91,7 +100,7 @@ def bench_train(model: str, size: int, batch: int, n_images: int, amp: bool) -> 
     epoch_s = time.perf_counter() - t0
     peak = torch.cuda.max_memory_reserved() / 2**20
     return {
-        "model": model, "input_size": size, "batch": batch, "amp": amp, "n_images": n_images,
+        "model": model, "input_size": size, "images": images or "random 1440x1080 x8", "n_distinct": len(imgs), "batch": batch, "amp": amp, "n_images": n_images,
         "epoch_s": epoch_s, "vram_peak_reserved_mib": peak,
         "estimate_hours_for_epochs": {e: epoch_s * e / 3600 for e in (30, 50, 72, 100)},
         "criteria": {"vram_mib<=3584": peak <= 3584, "epoch_completed_without_oom": True},
@@ -106,16 +115,18 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=4)
     ap.add_argument("--n-images", type=int, default=1000)
     ap.add_argument("--no-amp", action="store_true")
+    ap.add_argument("--images", help="infer: 실제 이미지 폴더 (12장 검수)")
+    ap.add_argument("--tag", default="")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     try:
-        r = bench_infer(a.model, a.size) if a.mode == "infer" else \
+        r = bench_infer(a.model, a.size, a.images) if a.mode == "infer" else \
             bench_train(a.model, a.size, a.batch, a.n_images, not a.no_amp)
     except torch.OutOfMemoryError as e:
         r = {"mode": a.mode, "size": a.size, "batch": a.batch, "oom": True, "error": str(e)[:300]}
     r["gpu"] = torch.cuda.get_device_name(0)
     r["torch"] = torch.__version__
-    name = f"{a.mode}_{a.size}_b{a.batch}{'_noamp' if a.no_amp else ''}.json"
+    name = f"{a.mode}_{a.size}_b{a.batch}{'_noamp' if a.no_amp else ''}{a.tag}.json"
     (OUT / name).write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: v for k, v in r.items() if k != "raw_latency_ms"}, indent=1, ensure_ascii=False))
 
