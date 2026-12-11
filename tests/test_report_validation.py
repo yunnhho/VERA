@@ -16,7 +16,7 @@ def codes(v):
 
 def test_valid_report_passes():
     v = validate(raw(("관측", "습도 관련 Feature가 상위에 있다.", [REF]),
-                     ("가설", "습도가 높은 구간이 불량과 관련될 수 있다.", [REF])), TOP)
+                     ("가설", "{feature.ovn02_humidity_mean.name} 은 불량과 관련될 수 있다.", [REF])), TOP)
     assert v.ok and len(v.sentences) == 2
 
 
@@ -110,3 +110,52 @@ def test_llm_retry_recovers_then_fallback_keeps_raw():
     def boom(s, u): raise ConnectionError("down")
     r, v, hist = report.run_llm(ctx, boom)
     assert not v.ok and r is None and hist[0]["code"] == "llm_call"
+
+
+# --- 1차 사람 검토 결함 (docs/acceptance/llm_reports_for_review.md A~D) ---
+DIR = "{feature.ovn02_humidity_mean.direction}"
+
+
+def test_direction_words_outside_placeholder_rejected():
+    for text in ("경화로 B 습도 평균이 NG 대비 높은 값을 보일 수 있다.",          # A
+                 "자재 등급이 NG 쪽 값에서 OK 대비 범주로 나타난다.",              # B
+                 "경화로 B 습도 평균이 NG 쪽 값으로 나타나는 경우가 많다."):      # C
+        assert "direction_word" in codes(validate(raw(("가설", text, [REF])), TOP)), text
+
+
+def test_direction_via_placeholder_passes():
+    v = validate(raw(("관측", "{feature.ovn02_humidity_mean.name}: " + DIR + ".", [REF]),
+                     ("가설", "{feature.ovn02_humidity_mean.name} 의 차이는 불량과 관련될 가능성이 있다.", [REF])), TOP)
+    assert "direction_word" in codes(v)                       # '차이'도 방향 표현
+    v = validate(raw(("관측", "{feature.ovn02_humidity_mean.name}: " + DIR + ".", [REF]),
+                     ("가설", "{feature.ovn02_humidity_mean.name} 은 불량과 관련될 가능성이 있다.", [REF])), TOP)
+    assert v.ok, v.errors
+
+
+def test_two_features_in_one_sentence_rejected():                                  # D
+    two = ("가설", "{feature.grade.name} 에 따라 {feature.ovn02_humidity_mean.name} 이 달라질 수 있다.",
+           [REF, "{feature.grade.shap}"])
+    assert "multi_feature" in codes(validate(raw(two), TOP))
+    alias = ("가설", "자재 등급에 따라 {feature.ovn02_humidity_mean.name} 이 달라질 수 있다.", [REF])
+    assert "multi_feature" in codes(validate(raw(alias), TOP, aliases={"grade": "자재 등급"}))
+
+
+def test_categorical_direction_reports_same_or_different():
+    import pandas as pd
+    from pilot.analysis import report
+    same = pd.DataFrame({"label": ["NG", "OK"], "grade": ["A", "A"]})
+    diff = pd.DataFrame({"label": ["NG", "OK"], "grade": ["C", "A"]})
+    assert report.feature_stats(same, "grade")[2] == "같음"
+    assert report.feature_stats(diff, "grade")[2] == "다름"
+    ctx = _ctx()
+    assert ctx["values"]["{feature.grade.direction}"].startswith("NG·OK 최빈값이 다름")
+    assert "NG 쪽 평균" in ctx["values"]["{feature.ovn02_humidity_mean.direction}"]
+
+
+def test_hypothesis_on_feature_without_difference_rejected():
+    hyp = ("가설", "{feature.grade.name}의 비교 결과({feature.grade.direction})는 불량과 관련될 가능성이 있다.",
+           ["{feature.grade.shap}"])
+    assert "hypothesis_no_difference" in codes(validate(raw(hyp), TOP, no_difference={"grade"}))
+    obs = ("관측", "{feature.grade.name}: {feature.grade.direction}.", ["{feature.grade.shap}"])
+    assert validate(raw(obs), TOP, no_difference={"grade"}).ok      # 관측으로는 쓸 수 있다
+    assert _ctx()["no_difference"] == set()                          # _ctx 데이터는 모두 차이 있음

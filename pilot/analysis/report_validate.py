@@ -22,8 +22,10 @@ SCHEMA = {
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 DIGIT = re.compile(r"\d")                      # 유니코드 숫자 전부 (전각 포함)
 CAUSAL = re.compile(r"때문|인해|인한|원인|초래|유발|야기|탓|이유로|결과로|영향으로|일으키")
-FEATURE_REF = re.compile(r"^\{feature\.([A-Za-z0-9_]+)\.(name|shap|mean_ng|mean_ok|unit)\}$")
-FEATURE_KINDS = ("name", "shap", "mean_ng", "mean_ok", "unit")
+# NG/OK 비교·방향은 서버가 렌더하는 {feature.X.direction} 으로만 쓴다 (1차 사람 검토 결함 A·B·C)
+DIRECTION = re.compile(r"NG|OK|대비|보다|높|낮|비슷|범주|많|적은|적게|증가|감소|크게|차이|다르|달라")
+FEATURE_REF = re.compile(r"^\{feature\.([A-Za-z0-9_]+)\.(name|shap|mean_ng|mean_ok|unit|direction)\}$")
+FEATURE_KINDS = ("name", "shap", "mean_ng", "mean_ok", "unit", "direction")
 GLOBAL_REFS = ("{run.ng_rate}", "{run.period}", "{model.pr_auc}", "{model.recall}", "{model.precision}")
 
 
@@ -44,8 +46,11 @@ class Validation:
     dropped: list[dict] = field(default_factory=list)    # 근거 없는 가설로 제거된 문장
 
 
-def validate(raw: str, top_features: list[str]) -> Validation:
-    """top_features: SHAP Top N Feature 이름. 오류가 하나라도 있으면 ok=False (템플릿으로 대체)."""
+def validate(raw: str, top_features: list[str], aliases: dict[str, str] | None = None,
+             no_difference: set[str] | None = None) -> Validation:
+    """top_features: SHAP Top N Feature 이름. aliases: Feature -> 한글 별칭 (본문 언급 탐지용).
+    no_difference: NG/OK 차이가 없는(같음·비슷) Feature, 가설 대상에서 제외.
+    오류가 하나라도 있으면 ok=False (템플릿으로 대체)."""
     errs: list[dict] = []
     try:
         obj = json.loads(raw)
@@ -57,7 +62,7 @@ def validate(raw: str, top_features: list[str]) -> Validation:
     allow, top = allowed_refs(top_features), set(top_features)
     kept, dropped = [], []
     for i, s in enumerate(items):
-        e = _check_sentence(i, s, allow, top)
+        e = _check_sentence(i, s, allow, top, aliases or {}, no_difference or set())
         if e:
             errs += e
         elif _grounded(s, top) or s["type"] != "가설":
@@ -69,7 +74,8 @@ def validate(raw: str, top_features: list[str]) -> Validation:
     return Validation(not errs, kept if not errs else [], errs, dropped)
 
 
-def _check_sentence(i: int, s, allow: set[str], top: set[str]) -> list[dict]:
+def _check_sentence(i: int, s, allow: set[str], top: set[str], aliases: dict[str, str],
+                    no_difference: set[str]) -> list[dict]:
     if not (isinstance(s, dict) and isinstance(s.get("type"), str) and isinstance(s.get("text"), str)
             and isinstance(s.get("refs"), list) and all(isinstance(r, str) for r in s["refs"])):
         return [{"index": i, "code": "schema", "detail": "type/text/refs 형식 위반"}]
@@ -82,8 +88,16 @@ def _check_sentence(i: int, s, allow: set[str], top: set[str]) -> list[dict]:
             out.append({"index": i, "code": "unknown_ref", "detail": r})
     if DIGIT.search(PLACEHOLDER.sub("", s["text"])):
         out.append({"index": i, "code": "digit_in_text", "detail": s["text"][:80]})
-    if CAUSAL.search(PLACEHOLDER.sub("", s["text"])) and s["type"] != "가설":
+    bare = PLACEHOLDER.sub("", s["text"])
+    if CAUSAL.search(bare) and s["type"] != "가설":
         out.append({"index": i, "code": "causal_outside_hypothesis", "detail": s["text"][:80]})
+    if m := DIRECTION.search(bare):
+        out.append({"index": i, "code": "direction_word", "detail": f"{m.group(0)}: {s['text'][:80]}"})
+    feats = {f for r in [*holders, *s["refs"]] if (f := _feature_of(r))} | {f for f, a in aliases.items() if a in bare}
+    if len(feats) > 1:                          # Feature 간 관계를 지어내지 못하게 한 문장에 하나 (결함 D)
+        out.append({"index": i, "code": "multi_feature", "detail": ", ".join(sorted(feats))})
+    if s["type"] == "가설" and feats & no_difference:   # 차이 없는 Feature로 불량 관련 가설을 세우지 않는다
+        out.append({"index": i, "code": "hypothesis_no_difference", "detail": ", ".join(sorted(feats & no_difference))})
     return out
 
 
