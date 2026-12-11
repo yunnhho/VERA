@@ -10,7 +10,6 @@
 | 24 | B_s9 | 아니오 | 3de0da20 | 적합 | 적합 | 적합 | PASS (비고) |
 | 25 | B_s10 | 아니오 | 05204b8d | 적합 | 적합 | 적합 | PASS |
 | 26 | B_s11 | 아니오 | ca280b13 | 적합 | 적합 | 적합 | PASS |
-| 27 | B_s12 | 예 | 483713e8 | — | — | — | 검토 제외 (템플릿 대체, B_s21로 대체 예정) |
 | 28 | B_s13 | 아니오 | 616228b2 | 적합 | 적합 | 적합 | PASS |
 | 29 | B_s14 | 아니오 | 8febe94d | 적합 | 적합 | 적합 | PASS |
 | 30 | B_s15 | 아니오 | 006719f6 | 적합 | 적합 | 적합 | PASS |
@@ -24,14 +23,16 @@
 | 38 | B_s3 | 아니오 | ba9ea7d6 | 적합 | 적합 | 적합 | PASS (비고) |
 | 39 | B_s4 | 아니오 | 9a7a093f | 적합 | 적합 | 적합 | PASS |
 | 40 | B_s5 | 아니오 | 039894aa | 적합 | 적합 | 적합 | PASS |
+| 41 | B_s21 | 아니오 | 8498f9fb | 적합 | 적합 | 적합 | PASS |
 
-## 2차 검토 (2026-12-11, 검토자 @yunnhho) — 진행 중 (19/20 PASS)
+## 2차 검토 결과 (2026-12-11, 검토자 @yunnhho) — 합격 (20건 PASS, 부적합 0)
 
-- 입력이 서로 다른 데이터셋 20개(B_s1~B_s20, B_s2_adj)의 출력이다. 템플릿 대체 1건을 뺀 19건은 원본 응답 md5가 모두 다르다.
-- NG/OK 비교 문구는 서버가 test 데이터로 렌더하므로 방향·수치는 데이터와 일치한다. LLM이 쓴 부분(Feature 선택, 문장 유형, 연결 문장)을 검토했다.
-- 비고: report 24(B_s9) 문장 2는 관측 내용에 [예측] 유형을 오표기했다. report 38(B_s3) 문장 4·5는 "…보다 높음는"으로 문법이 깨졌다. 둘 다 기준표 3항목을 만족해 PASS로 판정하고, 다음 버전 후보로 둔다.
-- report 27(B_s12)은 검증에 실패해 템플릿으로 대체되었다(차이 없는 Feature로 가설을 쓴 것을 검증기가 거부, 재시도도 같은 출력). 12장 기준이 "검증을 통과한 리포트 20건"이므로 검토 대상에서 빼고, B_s21을 추가로 생성해 20번째를 채운다.
-- 기록: DB `report_review` round 2.
+- 입력이 서로 다른 데이터셋 20개(B_s1~B_s21, B_s2_adj, B_s12 제외)에서 나온 출력이고, 원본 응답 md5 20개가 모두 다르다. 템플릿 대체 0, 원본 응답 보존 20/20 (`var/acceptance/llm/summary_report-v2.json`).
+- NG/OK 비교 문구는 서버가 test 데이터로 렌더하므로 방향·수치는 데이터와 일치한다. LLM이 쓴 부분(Feature 선택, 문장 유형, 연결 문장)을 검토했다. 차이 없는 Feature는 모두 [관측]으로만 쓰였고, Feature 간 관계·인과 주장은 없다.
+- 비고 (PASS, 다음 버전 후보): report 24(B_s9) 문장 2는 관측 내용에 [예측] 유형을 오표기했다. report 38(B_s3) 문장 4·5는 "…보다 높음는"으로 문법이 깨졌다. report 41(B_s21)은 가설 없이 관측만 썼다(충족률 Feature 경고 자동 표시).
+- 제외: report 27(B_s12)은 검증기가 차이 없는 Feature의 가설을 거부했고 재시도도 같은 출력이라 템플릿으로 대체되었다(대체 경로 정상 동작). 12장 기준이 "검증을 통과한 리포트 20건"이라 B_s21로 대체했다.
+- 재시도 후 통과 2건: B_s2_adj(hypothesis_no_difference), B_s4(direction_word).
+- 기록: DB `report_review` round 2 (report 21~26, 28~41). 1차 검토(report-v1, 전부 FAIL)는 `llm_reports_for_review.md`.
 
 ## report 21 (B_s6)
 
@@ -292,49 +293,6 @@
 - [가설] prs01_maint_h의 비교 결과(NG 쪽 평균(37.630 시간)이 OK 쪽 평균(33.042 시간)보다 높음)는 불량과 관련될 가능성이 있다. (근거: prs01_maint_h 평균 |SHAP| 0.0434)
 - [가설] ovn02_humidity_max의 비교 결과(NG 쪽 평균(64.790 %RH)이 OK 쪽 평균(56.605 %RH)보다 높음)는 불량과 관련될 가능성이 있다. (근거: ovn02_humidity_max 평균 |SHAP| 0.0394)
 - [관측] ovn01_maint_h: NG 쪽 평균(48.598 시간)과 OK 쪽 평균(47.265 시간)이 비슷함. (근거: ovn01_maint_h 평균 |SHAP| 0.0176)
-
-## report 27 (B_s12)
-
-# 분석 리포트
-
-- 데이터셋: B_s12 (B)
-- 분석 기간: 2026-01-30 10:51 ~ 2026-02-03 10:58 UTC
-- 모델: cb-B_s12-fv1-b4771039ed (feature_version fv1)
-- 실행 시각: 2026-12-11 03:58:16 UTC
-- **검증되지 않은 가설**: 아래 원인 후보는 예측 기여 요인이며 인과를 뜻하지 않는다.
-- 고지: 같은 설비·공급업체 안에서 시간이 지나도 성능이 유지되는지에 대한 기능 검증. 시연 B는 분석 파이프라인이 미리 주입한 패턴을 찾는지 확인하는 기능 검증이며 실제 공정의 불량 원인 분석 성능을 뜻하지 않는다.
-- 이 리포트는 LLM 출력 검증 실패로 템플릿으로 대체되었다.
-
-## 모델 성능 (test, 한 번만 평가)
-
-| PR-AUC | Recall | Precision | 임계값 | TP | FP | FN | TN | 기저 불량률 |
-|---|---|---|---|---|---|---|---|---|
-| 0.266 | 0.887 | 0.172 | 0.399 | 142 | 685 | 18 | 379 | 0.131 |
-
-## 원인 후보 (평균 |SHAP| Top)
-
-| 순위 | Feature | 평균 abs(SHAP) |
-|---|---|---|
-| 1 | grade | 0.1874 |
-| 2 | ovn02_humidity_mean | 0.1233 |
-| 3 | prs01_maint_h | 0.0704 |
-| 4 | ovn02_humidity_max | 0.0446 |
-| 5 | ovn02_temperature_max | 0.0409 |
-
-상관 묶음 (|r|>0.8 함께 보고):
-
-- ovn02_humidity_mean, ovn02_humidity_max, ovn02_alert_s (합 0.2024)
-- grade (합 0.1874)
-- ovn02_temperature_max, ctg01_temperature_mean, mix01_temperature_max, ctg01_humidity_mean, ctg01_temperature_max, mix01_temperature_mean (합 0.0791)
-- prs01_maint_h, ctg01_maint_h (합 0.0732)
-- ovn01_maint_h (합 0.0254)
-
-## 요약
-
-- [관측] grade: NG·OK 최빈값이 같음(A). (근거: grade 평균 |SHAP| 0.1874)
-- [관측] ovn02_humidity_mean: NG 쪽 평균(56.568 %RH)이 OK 쪽 평균(52.038 %RH)보다 높음. (근거: ovn02_humidity_mean 평균 |SHAP| 0.1233)
-- [관측] prs01_maint_h: NG 쪽 평균(53.896 시간)이 OK 쪽 평균(51.313 시간)보다 높음. (근거: prs01_maint_h 평균 |SHAP| 0.0704)
-- [가설] 위 Feature는 불량 예측에 기여한 요인이며, 실제 원인인지는 검증되지 않았다. (근거: grade 평균 |SHAP| 0.1874)
 
 ## report 28 (B_s13)
 
@@ -899,3 +857,48 @@
 - [가설] ovn02_humidity_max의 비교 결과(NG 쪽 평균(61.186 %RH)이 OK 쪽 평균(56.997 %RH)보다 높음)는 불량과 관련될 가능성이 있다. (근거: ovn02_humidity_max 평균 |SHAP| 0.0628)
 - [관측] supplier_id: NG·OK 최빈값이 같음(SUP-C). (근거: supplier_id 평균 |SHAP| 0.0597)
 - [가설] ovn02_alert_s의 비교 결과(NG 쪽 평균(2998.372 초)이 OK 쪽 평균(2664.886 초)보다 높음)는 불량과 관련될 가능성이 있다. (근거: ovn02_alert_s 평균 |SHAP| 0.0487)
+
+## report 41 (B_s21)
+
+# 분석 리포트
+
+- 데이터셋: B_s21 (B)
+- 분석 기간: 2026-01-30 05:04 ~ 2026-02-03 17:37 UTC
+- 모델: cb-B_s21-fv1-f23f4608e4 (feature_version fv1)
+- 실행 시각: 2026-12-11 08:30:39 UTC
+- **검증되지 않은 가설**: 아래 원인 후보는 예측 기여 요인이며 인과를 뜻하지 않는다.
+- 고지: 같은 설비·공급업체 안에서 시간이 지나도 성능이 유지되는지에 대한 기능 검증. 시연 B는 분석 파이프라인이 미리 주입한 패턴을 찾는지 확인하는 기능 검증이며 실제 공정의 불량 원인 분석 성능을 뜻하지 않는다.
+
+## 모델 성능 (test, 한 번만 평가)
+
+| PR-AUC | Recall | Precision | 임계값 | TP | FP | FN | TN | 기저 불량률 |
+|---|---|---|---|---|---|---|---|---|
+| 0.286 | 0.688 | 0.194 | 0.485 | 88 | 365 | 40 | 710 | 0.106 |
+
+## 원인 후보 (평균 |SHAP| Top)
+
+| 순위 | Feature | 평균 abs(SHAP) |
+|---|---|---|
+| 1 | prs01_maint_h | 0.0554 |
+| 2 | grade | 0.0498 |
+| 3 | ovn02_humidity_mean | 0.0420 |
+| 4 | ovn02_humidity_max | 0.0311 |
+| 5 | ctg01_dust_fill | 0.0133 |
+
+상관 묶음 (|r|>0.8 함께 보고):
+
+- ovn02_humidity_mean, ovn02_humidity_max (합 0.0732)
+- prs01_maint_h, ovn01_maint_h, mix01_maint_h (합 0.0599)
+- grade (합 0.0498)
+- ctg01_temperature_mean, mix01_temperature_mean, mix01_humidity_mean, ins01_temperature_max, prs01_humidity_max, prs01_temperature_mean (합 0.0210)
+- ctg01_dust_fill (합 0.0133)
+
+경고: 표본 충족률 Feature가 상위에 있다 (결측 편향 가능): ctg01_dust_fill
+
+## 요약
+
+- [관측] prs01_maint_h: NG 쪽 평균(26.084 시간)이 OK 쪽 평균(21.475 시간)보다 높음. (근거: prs01_maint_h 평균 |SHAP| 0.0554)
+- [관측] grade: NG·OK 최빈값이 다름(NG C, OK A). (근거: grade 평균 |SHAP| 0.0498)
+- [관측] ovn02_humidity_mean: NG 쪽 평균(57.314 %RH)이 OK 쪽 평균(50.832 %RH)보다 높음. (근거: ovn02_humidity_mean 평균 |SHAP| 0.0420)
+- [관측] ovn02_humidity_max: NG 쪽 평균(62.706 %RH)이 OK 쪽 평균(56.757 %RH)보다 높음. (근거: ovn02_humidity_max 평균 |SHAP| 0.0311)
+- [관측] ctg01_dust_fill: NG 쪽 평균(0.963 비율)과 OK 쪽 평균(0.960 비율)이 비슷함. (근거: ctg01_dust_fill 평균 |SHAP| 0.0133)
