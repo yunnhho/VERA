@@ -1,6 +1,6 @@
 # 비전 AI + 환경 판정 파일럿 시스템 설계서
 
-Dec 9, 2026 · @yunnhho · v1.5 (DDL 초안: `pilot_schema_v1_5.sql`, 검증: `pilot_schema_v1_5_test.sql`)
+Dec 11, 2026 · @yunnhho · v1.6 (DDL: `pilot_schema_v1_5.sql` 변경 없음, 검증: `pilot_schema_v1_5_test.sql`). v1.6은 파일럿 검수 결과(`docs/검수_결과표.md`) 반영본이다 (18장)
 
 ## 1. 개요 및 결정 사항
 
@@ -10,7 +10,7 @@ Dec 9, 2026 · @yunnhho · v1.5 (DDL 초안: `pilot_schema_v1_5.sql`, 검증: `p
 | --- | --- |
 | 목표 수준 | 샘플(더미) 데이터 기반 사내 파일럿 (시연용) |
 | 비전 출력 | 결함 종류 + 위치 (Object Detection, RT-DETR 유지) |
-| 비전 시연 방식 | 실물 더미 결함 샘플을 직접 제작하고, 촬영한 사진으로 학습·시연 |
+| 비전 시연 방식 | 실물 더미 결함 샘플을 직접 제작하고, 촬영한 사진으로 학습·시연. **(v1.6)** 실물 샘플이 준비되기 전에는 공개 데이터 NEU-DET(Roboflow `pavithraa-sekar/neu-surface-defect-dataset` v1, CC BY 4.0)로 대체하며, 이때 비전 지표는 "NEU-DET 대체 데이터 기능 검증"으로 표기한다 |
 | 이미지 입력 | 실시간 카메라. 생산 시뮬레이터의 "검사 위치 도착" 이벤트로 자동 캡처 |
 | 제품 식별 | 생산 시뮬레이터가 product\_id, Lot, 교대조, 경로 버전을 발급하고 제품 데이터와 Outbox 이벤트를 한 트랜잭션으로 커밋 |
 | 재검사 | REVIEW 판정만 수동 재판정 대상. 같은 이미지로 재판정하고 물리적 재촬영은 없음 |
@@ -64,7 +64,7 @@ Dec 9, 2026 · @yunnhho · v1.5 (DDL 초안: `pilot_schema_v1_5.sql`, 검증: `p
 - **프로세스 분리와 감독 (v1.3):** P1\~P5를 각각 별도 프로세스로 실행한다. 실행 스크립트는 PID와 `process_heartbeat`를 함께 확인해 꺼진 프로세스를 다시 띄운다. 재시작 간격은 5초에서 시작해 최대 5분까지 늘리고(backoff), 10분 안에 5회를 넘으면 재시작을 멈추고 Alert를 남긴다. 종료 신호를 받으면 진행 중 트랜잭션 롤백, MQTT 연결 해제, 임시 파일 정리를 한다. 프로세스마다 lock 파일을 두어 같은 Client ID로 두 개가 동시에 뜨지 않게 한다. 확장 시에는 Windows 서비스(NSSM 등)로 등록한다.
 - **자원 원칙:** 프로세스를 분리해도 CPU·RAM·GPU는 자동으로 나뉘지 않으므로 다음 규칙을 둔다.
   - **GPU 단일 점유:** GPU는 P2의 RT-DETR 추론만 쓴다. 학습은 P2를 멈춘 상태(학습 모드)에서만 실행한다.
-  - **LLM은 CPU 전용 (v1.3):** Ollama 서버 프로세스를 `CUDA_VISIBLE_DEVICES`를 비운 상태로 띄워 서버 단위로 GPU를 숨긴다. 요청별 옵션 방식은 쓰지 않는다. 스레드 수를 제한(`num_thread`)해 다른 프로세스의 CPU를 남긴다. 검증 방법은 11.3에 정의한다.
+  - **LLM은 CPU 전용 (v1.3):** Ollama 서버 프로세스를 `CUDA_VISIBLE_DEVICES`를 비운 상태로 띄워 서버 단위로 GPU를 숨긴다. 요청별 옵션 방식은 쓰지 않는다. 스레드 수를 제한(`num_thread`)해 다른 프로세스의 CPU를 남긴다. 검증 방법은 11.3에 정의한다. **(v1.6)** Windows에서는 서버 환경 변수 `CUDA_VISIBLE_DEVICES=-1`, `OLLAMA_VULKAN=0`을 함께 주고, 요청마다 `num_thread=1`을 명시한다(2 이상이면 P2 p95가 33% 넘게 늘어남, Phase 0 결과서).
   - **DB 연결:** 프로세스마다 커넥션 풀 상한을 두고, Streamlit은 연결을 캐시해 재사용한다.
   - 수치 목표는 Phase 0 실측으로 확정한다. (11장)
 - **운영 설정 (v1.3):** 시연 PC는 절전, 자동 업데이트, 화면 잠금을 끈 상태로 운영한다.
@@ -82,9 +82,11 @@ Dec 9, 2026 · @yunnhho · v1.5 (DDL 초안: `pilot_schema_v1_5.sql`, 검증: `p
 **v1.5 추가 운영 규칙**
 
 - **기동 완료(READY) 판정:** 각 프로세스는 초기화(DB 연결, MQTT 구독, P2는 카메라 열기와 모델 로드)를 마치면 `process_heartbeat.status`를 READY로 기록한다. 실행 스크립트는 READY를 확인한 뒤 다음 프로세스를 띄우고, 제한 시간 안에 READY가 없으면 기동을 멈추고 Alert를 남긴다. P2는 READY 이후에만 Job을 회수하고, dwell이 이미 지난 Job은 바로 MISSED로 처리한다.
-- **중복 실행 방지:** lock 파일은 OS 수준 파일 잠금(Windows `msvcrt.locking`)으로 건다. 프로세스가 죽으면 잠금이 자동으로 풀리므로 남은 파일과 살아 있는 프로세스를 구분할 수 있다. heartbeat가 60초 넘게 끊기면 강제 종료한 뒤 재시작한다.
+- **중복 실행 방지:** lock 파일은 OS 수준 파일 잠금(Windows `msvcrt.locking`)으로 건다. 프로세스가 죽으면 잠금이 자동으로 풀리므로 남은 파일과 살아 있는 프로세스를 구분할 수 있다. heartbeat가 60초 넘게 끊기면 강제 종료한 뒤 재시작한다. **(v1.6)** HTTP health 검사(P4·P5)도 같은 유예를 둔다. 60초 동안 연속으로 실패할 때만 재시작하고, 한 번 실패로는 재시작하지 않는다.
 - **생산 시뮬레이터 재기동:** DB에서 `IN_PROGRESS`인 공정을 조회해 **이어서 진행**한다. 멈췄던 시간을 반영해 `out_ts`를 기록하고 다음 공정에 투입하며, `resume_count`를 올린다. 이미 만든 Outbox 이벤트는 새로 만들지 않고 미발행분만 재발행한다. dwell이 이미 지난 검사는 P2가 MISSED로 처리한다.
 - **백업 완결성:** 임시 폴더에 복사한 뒤 hash manifest를 만들고 완료 표시까지 끝난 것만 유효한 백업으로 본다. DB는 `pg_dump`의 일관된 스냅샷을 쓴다. 실패하면 3회 재시도하고 UI에 Alert를 띄운다. 복구 시험에는 DB, 이미지, 모델 레지스트리, 설정, 라벨 버전, DB-이미지 참조 정합성을 모두 포함한다.
+- **백업 순서 (v1.6):** 운영 중 백업은 DB 덤프를 먼저 하고 이미지 파일을 나중에 복사한다. 반대 순서면 그 사이 커밋된 검사의 이미지가 백업에서 빠진다(검수 1차 복구 시험 실패). 복구 시험의 이미지 비교에서는 합성 이력(`synthetic://` 가상 경로)과 백업 전에 이미 MISSING/CORRUPT로 판정된 이미지를 뺀다.
+- **백업 위치 (v1.6):** 원본과 다른 물리 디스크여야 한다. 파일럿 PC에는 C: 하나뿐이라 검수 때 같은 디스크(`C:/pilot_backup`)에 두었고, 이를 제한 사항으로 남긴다. 위치는 `PILOT_BACKUP_TARGET`으로 바꾼다.
 
 ## 4. 데이터 플로우
 
@@ -95,7 +97,7 @@ Dec 9, 2026 · @yunnhho · v1.5 (DDL 초안: `pilot_schema_v1_5.sql`, 검증: `p
 3. **이벤트 수신:** P2는 이벤트를 받으면 `inspection_job`을 event\_id 기준으로 만들고(`ON CONFLICT DO NOTHING`) 커밋한 뒤에 수동 ACK한다.
 4. **Claim (v1.4):** P2는 `SELECT … FOR UPDATE SKIP LOCKED`로 Job을 가져오면서 `attempt_no`를 올리고 `locked_by`와 `lease_until`을 정한다. 이후 모든 상태 갱신은 `WHERE job_id = ? AND attempt_no = ? AND locked_by = ? AND lease_until > now()` 조건으로 한다. lease가 만료되면 아직 아무도 다시 가져가지 않았더라도 이전 Worker의 쓰기는 거부된다. 처리 중에는 lease를 주기적으로 연장한다.
 5. **캡처 (v1.4):** `CAPTURING`에 들어가며 `capture_started_at`을, 프레임을 받으면 `frame_acquired_at`을 기록한다. **`frame_acquired_at ≤ dwell_end_ts`**일 때만 유효한 사진이고, dwell이 끝난 뒤 받은 프레임은 버리고 `MISSED`로 기록한다. 캡처 재시도도 dwell 안에서만 한다. 캡처 오류는 `error_code`(CAM\_TIMEOUT, CAM\_DISCONNECTED, EMPTY\_FRAME, CORRUPT\_IMAGE)로 남긴다.
-6. **품질 검사:** 추론 전에 밝기와 흐림(Laplacian 분산)을 검사한다. 실패하면 `FAILED_FINAL` + `IMAGE_INVALID`로 기록하며 NG로 판정하지 않는다.
+6. **품질 검사:** 추론 전에 밝기와 흐림(Laplacian 분산)을 검사한다. 실패하면 `FAILED_FINAL` + `IMAGE_INVALID`로 기록하며 NG로 판정하지 않는다. **(v1.6)** 흐림 기준은 단일 고정값이 아니라 camera\_config별 보정값이다. 카메라나 데이터를 도입할 때 정상 이미지의 Laplacian 분산 분포를 측정해 정한다. NEU-DET에서는 15로 두면 정상 이미지의 30%가 거부되어 train 최솟값(2.06)에 맞춰 2.0으로 낮췄다.
 7. **저장 (v1.4):** 임시 파일 `{job_id}_{attempt_no}.{token}.tmp`에 쓴 뒤 `{job_id}_{attempt_no}.png`로 rename한다. 시도마다 파일이 다르므로 이전 Worker가 늦게 rename해도 새 시도의 파일과 섞이지 않는다. DB에는 소유권 조건부 UPDATE가 성공한 시도의 경로만 기록한다. 재시작 후에는 자기 시도의 확정 파일만 sha256과 크기를 검증한 뒤 재사용한다. 소유권이 없는 시도의 파일은 점검 Job이 격리한다.
 8. **추론·판정 (v1.4):** class마다 `ng_th`, `review_th`, `severity`를 둔다. 검출 score가 `ng_th` 이상이면 NG, `review_th` 이상 `ng_th` 미만이면 REVIEW, `review_th` 미만은 무시한다. 결함이 여러 개면 가장 나쁜 결과를 이미지 판정으로 쓴다(NG > REVIEW > OK). `severity`가 치명(critical)인 class는 REVIEW 구간 없이 `review_th` 이상이면 바로 NG로 판정할 수 있다. 임계값은 10초마다 캐시를 갱신하고 `threshold_version`을 기록한다. `inspection` 행 생성과 Job의 DONE 전환은 한 트랜잭션이다.
 9. **수동 재판정:** `result = REVIEW`인 제품만 대상이다. product 행을 잠근 상태에서 MANUAL 판정 행을 만들고, `is_final`을 정하고, 작업자·사유·시각·이전 판정 ID를 남기는 것까지 한 트랜잭션으로 처리한다. 같은 제품의 재판정 요청이 동시에 오면 잠금으로 순서가 정해지고, 나중 요청은 이미 최종 판정이 있으면 거부된다.
@@ -110,7 +112,7 @@ Dec 9, 2026 · @yunnhho · v1.5 (DDL 초안: `pilot_schema_v1_5.sql`, 검증: `p
 - **attempt\_no와 retry\_count:** `attempt_no`는 Claim할 때마다 1씩 오르는 소유권 토큰이고, `retry_count`는 FAILED\_RETRYABLE이 될 때마다 1씩 오른다. 재시작 후 이어서 할 수 있는 지점은 STORED 이후뿐이다(파일과 hash로 확인). CAPTURED는 프레임이 메모리에만 있으므로 dwell 안이면 다시 촬영하고 아니면 MISSED다.
 - **상태 전이 이력:** 모든 상태 변화는 `inspection_job_event`(추가만 가능)에 이전 상태, 다음 상태, attempt\_no, error\_code, 시각, 주체(SYSTEM 또는 운영자)를 남긴다. 최초 실패와 운영자 재처리를 모두 추적할 수 있다.
 - **임계값 검증:** CHECK `review_th ≤ ng_th`를 둔다. P2는 기동할 때 모델 class map의 모든 class에 임계값이 있는지 확인하고, 빠진 class가 있으면 READY가 되지 않는다. 최악값 판정 로직은 단위 테스트로 확인한다.
-- **이미지 무결성 상태:** `inspection.image_status`를 없애고, 점검 Job의 결과는 `image_check`(추가만 가능)에 이력으로 남긴다. 최신 상태는 뷰로 조회한다.
+- **이미지 무결성 상태:** `inspection.image_status`를 없애고, 점검 Job의 결과는 `image_check`(추가만 가능)에 이력으로 남긴다. 최신 상태는 뷰로 조회한다. **(v1.6)** 합성 이력 데이터(`image_path`가 `synthetic://`)는 실제 파일이 없으므로 파일 점검 대상에서 뺀다. 이를 빼지 않아 합성 이력 49,579건이 MISSING으로 표시된 적이 있고, append-only 정정 행(job\_run `integrity-correction:synthetic`)으로 바로잡았다.
 
 "이벤트 하나에 한 번만 캡처한다"는 **설계 목표**이며 보장은 아니다. 발행 누락은 Outbox로, 중복은 event\_id로 막고, 놓친 제품은 `MISSED`와 누락 탐지 Job으로 기록한다.
 
@@ -168,7 +170,7 @@ image_status = MISSING / CORRUPT → 학습·검수 지표에서 제외
 3. **CatBoost와 데이터 분할 (v1.3):**
    - 학습 대상은 NG 여부(이진 분류)다.
    - 분할은 Lot을 최초 생산 시각순으로 정렬한 뒤, 누적 제품 수가 70%·85%에 닿는 지점의 Lot 경계에서 자른다. 같은 Lot은 한 구간에만 들어간다.
-   - 데이터 생성기는 Lot을 짧게 만들고 주입 조건을 전 기간에 고루 분산한다. 구간별 NG 비율이 전체 대비 ±30%를 벗어나면 생성 파라미터를 조정한다.
+   - 데이터 생성기는 Lot을 짧게 만들고 주입 조건을 전 기간에 고루 분산한다. 구간별 NG 비율이 전체 대비 ±30%를 벗어나면 생성 파라미터를 조정한다. **(v1.6)** 조정은 결정적으로 한다. 시도 k의 seed는 seed×1000+k이고 최대 10회까지 시도하며, 시도와 위반 내용은 `dataset.params.split_adjust`에 기록한다. 같은 seed로 다시 만들면 같은 결과가 나와야 하기 때문이다.
    - 분할 결과는 `split_manifest`(Lot 목록과 hash)로 저장한다.
    - 지표는 PR-AUC, Recall, Precision, 혼동행렬이다. 임계값은 val에서 Recall 우선으로 고르고, test는 최종 평가에서 한 번만 쓴다.
 4. **Isolation Forest:** 데이터셋 A로 학습한다. 임계값은 A에서 나온 이상 점수의 상위 백분위로 정한다.
@@ -178,6 +180,9 @@ image_status = MISSING / CORRUPT → 학습·검수 지표에서 제외
    - 필드 참조(`{feature.humidity.shap}` 등)는 허용 목록과 정확히 일치해야 한다. 자유 서술에 숫자가 있으면 정규식으로 거부한다. 숫자, 단위, 기간은 서버 렌더러만 넣는다.
    - 문장마다 유형(관측/예측/가설)을 태그하고, 원인을 언급하는 문장은 "가설" 유형만 허용한다. SHAP 값과 원본 통계값은 다른 필드로 구분한다.
    - 검증에 실패하면 템플릿 리포트로 대체하고, 원본 응답과 실패 사유를 보존한다.
+   - **NG/OK 비교 문구 (v1.6):** "높다·낮다·비슷하다" 같은 NG와 OK의 비교는 서버가 데이터로 만든 `{feature.X.direction}` 값으로만 쓴다. 숫자형은 평균과 방향(5% 이내면 비슷)을, 범주형은 최빈값이 같은지 다른지를 쓴다. LLM 입력에는 방향 단어를 주지 않는다(주면 LLM이 그대로 베껴 방향이 거꾸로 읽히는 문장을 만들었다). 자유 서술에 방향 단어(NG, OK, 대비, 보다, 높, 낮, 비슷, 차이 등)가 있으면 거부한다.
+   - **한 문장 한 Feature (v1.6):** 한 문장에는 Feature를 하나만 쓴다. Feature 사이의 관계는 입력에 없으므로 지어낸 관계를 막기 위해서다. 언급 여부는 placeholder와 참조, 그리고 Feature의 한글 별칭으로 판단한다. NG와 OK 사이에 차이가 없는(같음·비슷) Feature로는 가설 문장을 쓸 수 없고 관측으로만 쓴다.
+   - prompt\_version은 `report-v2`다. 1차 사람 검토의 부적합 사례(방향 모호, 같은 최빈값을 차이처럼 쓴 문장, 방향 누락, Feature 간 인과)는 위 규칙으로 막는다.
    - `report`에는 job\_run\_id, 입력 snapshot 목록의 hash, prompt\_version, LLM 모델과 양자화 버전, 원본 응답, 검증 오류, fallback 여부를 저장한다. 머리말에는 데이터셋, 분석 기간, 모델 버전, 실행 시각, "검증되지 않은 가설" 표시를 고정으로 넣는다.
 7. **배치 실행 관리 (v1.3):**
    - `job_run`도 검사 Job과 같은 방식으로 Claim하고 lease와 fencing token(attempt\_no)을 둔다. 상태는 QUEUED → RUNNING → SUCCEEDED / FAILED다.
@@ -401,14 +406,14 @@ image_status = MISSING / CORRUPT → 학습·검수 지표에서 제외
 | 항목 | 기준 설정 | 통과 기준 |
 | --- | --- | --- |
 | 입력 해상도 / 배치 | 640×640, 배치 4. 안 되면 배치 2 + Gradient Accumulation(유효 배치 8) | 최대 VRAM 3.5GB 이하 |
-| 메모리 절감 | Mixed Precision(AMP) 적용. 그래도 넘치면 512×512로 낮춤 | OOM 없이 1 epoch 완료 |
+| 메모리 절감 | ~~Mixed Precision(AMP) 적용~~ → **(v1.6)** fp32 + gradient clip 0.1. GTX 16 계열은 fp16 autocast에서 첫 step부터 box가 NaN이 된다. fp32로도 최대 VRAM 2.7GB라 기준 안이다. 그래도 넘치면 512×512로 낮춤 | OOM 없이 1 epoch 완료 |
 | 학습 시간 | 샘플 사진 약 1,000장 기준 | 전체 학습이 12시간 안에 끝남 |
 
 ### 11.2 RT-DETR-R18 추론 (P2 상주)
 
 | 항목 | 통과 기준 |
 | --- | --- |
-| 상주 VRAM | 1.5GB 이하 |
+| 상주 VRAM | 1.5GB 이하. **(v1.6)** torch `max_memory_reserved` 기준으로 측정 |
 | 지연 시간 | 장당 p95 300ms 이하 (전처리 포함) |
 | 이벤트 수신부터 DB 반영까지 | p95 1초 이하 |
 | 처리량 | 초당 2장 이상 |
@@ -417,16 +422,16 @@ image_status = MISSING / CORRUPT → 학습·검수 지표에서 제외
 
 | 항목 | 통과 기준 |
 | --- | --- |
-| GPU 미사용 확인 (v1.3) | Ollama 서버를 `CUDA_VISIBLE_DEVICES`를 비운 상태로 실행. LLM 실행 중 nvidia-smi에 Ollama 프로세스가 없고, 실행 전후 GPU 메모리·사용률에 변화가 없음 |
+| GPU 미사용 확인 (v1.3) | Ollama 서버를 `CUDA_VISIBLE_DEVICES`를 비운 상태로 실행(**v1.6** Windows: `CUDA_VISIBLE_DEVICES=-1`, `OLLAMA_VULKAN=0`). LLM 실행 중 nvidia-smi에 Ollama 프로세스가 없고, 실행 전후 GPU 메모리·사용률에 변화가 없음 |
 | 모델 로딩 | 60초 이하 |
 | 리포트 1건 생성 | 3분 이하 |
 | 메모리 | Windows 전체 사용량 최대 14GB 이하(2GB 이상 여유). 프로세스별 working set도 함께 기록 |
-| 다른 프로세스 영향 | 같은 입력·같은 부하의 baseline 대비, LLM 실행 중 P2 추론 p95 증가 20% 이하 |
+| 다른 프로세스 영향 | 같은 입력·같은 부하의 baseline 대비, LLM 실행 중 P2 추론 p95 증가 20% 이하. **(v1.6)** 이 조건은 요청 옵션 `num_thread=1`일 때만 만족한다(측정 +10.1%, 리포트 1건 124초) |
 | 언로드 후 | 메모리가 실행 전 수준 ±10%로 돌아옴 |
 
 ### 11.4 장시간 운영
 
-- 모든 프로세스와 시뮬레이터를 2시간 연속 실행해 프로세스 비정상 종료 0건, 메모리 증가 10% 이하를 확인한다.
+- 모든 프로세스와 시뮬레이터를 2시간 연속 실행해 프로세스 비정상 종료 0건, 메모리 증가 10% 이하를 확인한다. **(v1.6)** Windows에서는 메모리를 private bytes로 판정한다. working set은 OS가 페이지를 회수하면 줄어들어 누수를 판정하는 근거로 약하다.
 
 ### 11.5 모델 전환 규칙
 
@@ -443,8 +448,8 @@ image_status = MISSING / CORRUPT → 학습·검수 지표에서 제외
 | 정합성 | 센서 메시지 적재 | Publisher의 고유 msg\_id 발행 카운터와 DB의 고유 msg\_id 수 비교. 충돌·격리 건수 보고 | 정상 구간 누락 0, 중복 적재 0 |
 | 정합성 | 최종 판정 | 제품별 `is_final` 건수 집계. REVIEW 대기 건수 보고 | 2건 이상인 제품 0 |
 | 정합성 | 이미지-DB | 활성 lease와 10분 유예 대상을 제외하고 양방향 점검 | 고아 파일 0, 고아 레코드 0 |
-| 정합성 | Alert 태깅 | 특정 시점으로 고정한 뒤 독립 검증 SQL로 다시 계산 | 100% 일치 |
-| 성능 | 비전 (더미 샘플 test 세트) | NG Recall·Precision은 이미지 단위(NG 결함을 하나라도 검출하면 NG), AP50은 객체 단위(IoU 0.5). class별 test 원본 샘플과 객체 수를 함께 보고. 최소 표본은 class별 원본 샘플 10개, 객체 30개 | NG Recall 0.90, Precision 0.80, class별 AP50 0.60. 최소 표본에 못 미치는 class는 지표를 보고만 하고 합격 판정에서 뺀다. 화면에 "실물 더미 샘플 내 기능 검증" 표시 |
+| 정합성 | Alert 태깅 | 특정 시점으로 고정한 뒤 독립 검증 SQL로 다시 계산. **(v1.6)** 고정 시점(asof) 전에 끝난 Alert만 비교한다(진행 중인 Alert는 재태깅으로 바뀐다) | 100% 일치 |
+| 성능 | 비전 (더미 샘플 test 세트) | NG Recall·Precision은 이미지 단위(NG 결함을 하나라도 검출하면 NG), AP50은 객체 단위(IoU 0.5). class별 test 원본 샘플과 객체 수를 함께 보고. 최소 표본은 class별 원본 샘플 10개, 객체 30개 | NG Recall 0.90, Precision 0.80, class별 AP50 0.60. 최소 표본에 못 미치는 class는 지표를 보고만 하고 합격 판정에서 뺀다. 화면에 "실물 더미 샘플 내 기능 검증" 표시 (**v1.6** 대체 데이터를 쓰면 "NEU-DET 대체 데이터 기능 검증") |
 | 성능 | 추론 지연 | 모델 로딩과 warm-up 20장을 제외하고 500장 측정. p50·p95·p99·최대값 기록 | 11.2 기준 |
 | 성능 | 종단 간 지연 | P2의 이벤트 수신 시각부터 inspection 커밋 시각까지. 처리량은 단일 Worker 기준이며 큐 대기 시간 포함 | p95 1초 이하, 초당 2장 이상 |
 | 성능 | 배치 분석 | 데이터셋 B 전체 기준 Feature → CatBoost → SHAP | 30분 이내, 5회 실행 중 실패 0 |
@@ -475,10 +480,10 @@ image_status = MISSING / CORRUPT → 학습·검수 지표에서 제외
 
 | 영역 | 항목 | 측정 정의 | 합격 기준 |
 | --- | --- | --- | --- |
-| 안정성 | 8시간 연속 운영 (권장) | 2시간 항목과 같은 조건으로 업무 하루(8시간) 실행. 1시간마다 프로세스별 메모리와 DB 크기 기록 | 비정상 종료 0, 프로세스별 메모리가 시작 대비 20% 넘게 계속 증가하지 않음 |
+| 안정성 | 8시간 연속 운영 (권장) | 2시간 항목과 같은 조건으로 업무 하루(8시간) 실행. 1시간마다 프로세스별 메모리와 DB 크기 기록 | 비정상 종료 0, 프로세스별 메모리가 시작 대비 20% 넘게 계속 증가하지 않음. **(v1.6)** Windows에서는 private bytes 기준 |
 | 백업 | 백업과 복구 | 매일 백업 후 `backup_log` 확인. 검수 때 빈 PC나 빈 DB에 한 번 복구 | 복구 후 검사·분석 이력 건수와 이미지 hash가 원본과 일치 |
 | 비전 | 지표 신뢰구간 | NG Recall·Precision에 Wilson 95% 신뢰구간을 함께 보고 | 점 추정치가 기준을 넘고 신뢰구간을 함께 기록. 통계적 성능 보장이 아니라 기능 검증임을 명시 |
-| LLM | 사람 검토 | 검증을 통과한 리포트 20건을 평가 기준표로 확인(데이터와 일치, 인과 단정 없음, 근거 참조 존재) | 부적합 판정 0건 |
+| LLM | 사람 검토 | 검증을 통과한 리포트 20건을 평가 기준표로 확인(데이터와 일치, 인과 단정 없음, 근거 참조 존재). **(v1.6)** 20건은 서로 다른 입력(데이터셋) 20개에서 나온 출력이어야 한다. LLM이 temperature 0이라 같은 입력이면 같은 출력이 나오므로, 원본 응답 hash로 서로 다른지 확인한다. 데이터 일치는 test 데이터의 NG·OK 통계와 대조한다. 가능성 표현이라도 입력에 없는 인과 관계를 주장하면 "인과 단정"으로 본다 | 부적합 판정 0건 |
 | 정합성 | 이력 데이터 적재 | A/B 일괄 적재 후 생성기가 만든 건수와 DB 건수 비교 | 일치, 격리 0건 |
 
 **v1.4 추가 장애 주입 테스트**
@@ -648,3 +653,26 @@ v1.4에 대한 C 질문서(Q1~Q18)와 G 질문서(Q1~Q7)를 반영했다. 스키
 | `model_registry` 불변과 평가 기록 (G-Q6) | 4.3 v1.5 모델 평가 기록, 5장 `model_evaluation` |
 | 12장 표의 `\|SHAP\|` 깨짐 (G-Q7) | 12장 패턴 검출 행을 abs(SHAP)로 고치고, v1.3부터 잘려 있던 합격 기준 열을 복원 |
 | 승인 주체·기준 확정 (C-Q18) | 12장 v1.5 승인 주체와 기준 변경 규칙, 11·12장 확정 표기 |
+
+## 18. 파일럿 검수 결과 반영 내역 (v1.6)
+
+v1.5 기준으로 실시한 파일럿 검수(`docs/검수_결과표.md`)에서 나온 설계 변경을 반영했다. 스키마 변경은 없다. 결과표 6절의 D1~D10에 LLM 사람 검토에서 나온 두 항목을 더했다.
+
+| # | 위치 | 변경 전 | 변경 후 | 근거 |
+| --- | --- | --- | --- | --- |
+| D1 | 11.1 메모리 절감 | Mixed Precision(AMP) | fp32 + grad clip 0.1 | GTX 16 계열 fp16 NaN, fp32 최대 VRAM 2.7GB (Phase 0 결과서) |
+| D2 | 3장 LLM CPU 전용, 11.3 | `CUDA_VISIBLE_DEVICES`를 비움, `num_thread` 제한 | Windows `CUDA_VISIBLE_DEVICES=-1`, `OLLAMA_VULKAN=0`, 요청 `num_thread=1` | 2 이상이면 P2 p95 +33% 이상, 1이면 +10.1% (Phase 0 결과서) |
+| D3 | 11.2 상주 VRAM | 측정 정의 없음 | torch `max_memory_reserved` | Phase 0 결과서 |
+| D4 | 4.1-6 흐림 기준 | 단일 값 15 | camera\_config별 보정값, 정상 이미지 분포로 보정 (NEU-DET 2.0) | 처리 능력 측정에서 정상 이미지 30% 거부. **측정 후 낮춘 기준**이므로 결과표 제한 사항 L4 |
+| D5 | 4.3-3 분할 조정 | "생성 파라미터를 조정한다" | 결정적 재생성(seed×1000+k, 최대 10회), `dataset.params.split_adjust` 기록 | 분석 검수 seed 2 |
+| D6 | 12장 Alert 태깅 | 특정 시점 고정 | asof 전에 끝난 Alert만 비교 | Alert 검증 range 오류 |
+| D7 | 11.4, 12장 8시간 운영 | 프로세스별 메모리 | Windows에서는 private bytes | 2시간 운영에서 working set이 -5~-62%로 감소 |
+| D8 | 4.1 이미지 무결성, 3장 백업 | 전체 inspection | 합성 이력(`synthetic://`)을 파일 점검·복구 이미지 비교에서 제외. 백업은 DB 덤프 먼저, 파일 나중 | 운영 중 합성 이력 49,579건 MISSING 오표시, 1차 복구 시험 실패 |
+| D9 | 3장 감독자 | HTTP health 실패 시 재시작 | heartbeat와 같은 유예(60초 연속 실패) | 2시간 운영 1차에서 UI 오재시작 |
+| D10 | 1장, 12장 비전 | 실물 더미 샘플 | 실물 샘플 전에는 NEU-DET 대체(CC BY 4.0), 지표 표기 구분 | 결과표 L1, 라이선스 대장 |
+| D11 | 4.3-6 LLM 리포트 | 형식·숫자·참조·인과 표현만 검증 | NG/OK 비교는 서버 렌더 `{feature.X.direction}`만, 방향 단어 거부, 한 문장 한 Feature, 차이 없는 Feature로 가설 금지 (`report-v2`) | 1차 사람 검토 20건 전부 부적합 (`docs/acceptance/llm_reports_for_review.md`) |
+| D12 | 12장 LLM 사람 검토 | "리포트 20건" | 서로 다른 입력 20개의 출력(원본 hash 확인), NG·OK 통계와 대조, 입력에 없는 인과는 가능성 표현이라도 부적합 | 1차 20건이 temperature 0 때문에 서로 다른 출력 5건뿐이었음 |
+
+**바꾸지 않은 것:** 11·12장의 합격 수치는 그대로 두었다. 비전 class별 AP50(crazing 0.325, rolled-in\_scale 0.473 < 0.60)은 불합격으로 남기고, 처리 방향은 담당자가 결정한다(결과표 L2).
+
+**다음 버전 후보:** 학습 데이터 조회(`features.load_frame`)가 데이터셋이 늘수록 느려진다. B 데이터셋 6개에서 20개로 늘리는 동안 전체 분석 시간이 494초에서 905초 이상으로 늘었다. 배치 분석 30분 기준은 아직 만족하지만, 운영 데이터가 쌓이면 다시 측정해야 한다. LLM 재시도 요청에 오류 코드만 주고 문제 문장을 알려 주지 않아서, temperature 0에서는 같은 위반이 반복되고 템플릿으로 대체된다(2차 입력 B\_s12).
